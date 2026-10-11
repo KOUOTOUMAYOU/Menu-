@@ -6,6 +6,7 @@ from . import client_views
 from . import reservation_views
 from . import collecte_views
 from . import moments_views
+from . import sync_views
 from .views import publication_views
 
 router = DefaultRouter()
@@ -62,6 +63,8 @@ urlpatterns = [
     path('client/categories', client_views.categories_list, name='api-client-categories'),
     path('client/bannieres', client_views.bannieres_list, name='api-client-bannieres'),
     path('client/bannieres/version', client_views.bannieres_version, name='api-client-bannieres-version'),
+    # Temps réel : versions de synchronisation (polling léger / WebSocket)
+    path('sync', sync_views.sync, name='api-sync'),
     # Bannières horaires animées (moments de repas)
     path('client/bannieres-moments', moments_views.bannieres_moments, name='api-client-bannieres-moments'),
     path('client/bannieres-moments/<int:pk>/stat', moments_views.banniere_moment_stat, name='api-client-banniere-moment-stat'),

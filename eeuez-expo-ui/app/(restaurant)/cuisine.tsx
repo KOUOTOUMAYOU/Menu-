@@ -21,8 +21,7 @@ import { displayFont, bodyFont } from '../../components/ui';
 import { ScreenBg } from '../../components/ScreenBg';
 import { fetchCommandesResto } from '../../services/restoMenu';
 import type { CommandeDTO } from '../../services/dto';
-
-const REFRESH_INTERVAL = 30_000;
+import { useTempsReel } from '../../lib/tempsReel';
 
 const STATUTS_CUISINE = ['en_attente', 'confirmee', 'en_preparation'];
 const STATUT_LABELS: Record<string, string> = {
@@ -160,10 +159,9 @@ export default function CuisineScreen() {
   }, []);
 
   useEffect(() => { charger(); }, [charger]);
-  useEffect(() => {
-    const t = setInterval(() => charger(true), REFRESH_INTERVAL);
-    return () => clearInterval(t);
-  }, [charger]);
+  // Nouvelle commande ou changement de statut : rechargement immédiat
+  // (remplace le rafraîchissement fixe toutes les 30 s).
+  useTempsReel('commandes', useCallback(() => charger(true), [charger]));
 
   const onPret = (id: number) => setCommandes(prev => prev.filter(c => c.id !== id));
 

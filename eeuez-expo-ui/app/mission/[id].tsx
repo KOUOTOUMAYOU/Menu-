@@ -25,6 +25,7 @@ import {
 } from '../../services/livreur';
 import type { CourseDTO, GeoPointDTO } from '../../services/dto';
 import { friendlyMessage } from '../../services/errors';
+import { useTempsReel } from '../../lib/tempsReel';
 
 export default function MissionDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -51,11 +52,8 @@ export default function MissionDetailScreen() {
     finally { setLoading(false); }
   }, [commandeId, toast]);
 
-  useFocusEffect(useCallback(() => {
-    load();
-    const t = setInterval(load, 12000);
-    return () => clearInterval(t);
-  }, [load]));
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useTempsReel(['missions', 'commandes'], load, { rapide: true });
 
   const statut = course?.livraison.statut;
 

@@ -20,6 +20,7 @@ import { useToast } from '../context/ToastContext';
 import { EtapesBar, PointDirect, etapesDe, estEnCours, statutAffiche, useResumeCommande } from '../components/orders';
 import { animateListChange } from '../lib/layoutAnimation';
 import type { CommandeDTO } from '../services/dto';
+import { useTempsReel } from '../lib/tempsReel';
 
 export default function TrackingScreen() {
   const { colors, mode, orders, activeOrder: commandeParDefaut, reloadOrders } = useApp();
@@ -64,13 +65,10 @@ export default function TrackingScreen() {
   // Rafraîchit dès l'ouverture de l'écran, puis en continu tant qu'il est affiché.
   // useFocusEffect (au lieu de useEffect) garantit un refresh immédiat à chaque
   // fois qu'on revient sur la page, et relance proprement l'intervalle.
-  useFocusEffect(
-    useCallback(() => {
-      reloadOrders();                                   // immédiat
-      const id = setInterval(reloadOrders, 5000);       // puis toutes les 5 s (filet de sécurité)
-      return () => clearInterval(id);
-    }, [reloadOrders]),
-  );
+  useFocusEffect(useCallback(() => { reloadOrders(); }, [reloadOrders]));   // immédiat
+  // Puis rechargé seulement quand la commande change (statut, position du
+  // livreur) — au lieu d'un rechargement complet toutes les 5 s.
+  useTempsReel('commandes', reloadOrders, { rapide: true });
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);

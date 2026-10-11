@@ -115,7 +115,15 @@ le HTTPS est géré en amont).
 
 ## Phase 2 — Déployer une nouvelle version du code
 
-À chaque mise à jour du code, dans l'ordre :
+**Le plus simple : un seul script fait tout, dans le bon ordre** (dépendances,
+migrations, fichiers statiques, vérifications, redémarrage) :
+
+```
+$ git pull
+$ cd backend && bash deployer.sh
+```
+
+Le détail, si tu préfères lancer les étapes à la main, dans l'ordre :
 
 ```
 # 1. Récupérer le code
@@ -178,6 +186,26 @@ visible dans « Setup Python App ».)*
 
 Après toute modification de code ou de variables : cPanel → **Setup Python App**
 → **Restart**.
+
+### Dépannage : erreur 500 en production, mais la page marche avec `DEBUG=True`
+
+Cause quasi certaine : **`collectstatic` n'a pas été relancé** après l'ajout de
+fichiers CSS/JS. En production, Django sert les fichiers statiques via un
+manifeste (`staticfiles/staticfiles.json`) ; un fichier absent de ce manifeste
+faisait planter la page (en `DEBUG=True`, le manifeste n'est pas utilisé, d'où
+la différence).
+
+1. `python manage.py check` liste les fichiers oubliés (avertissement `core.W002`).
+2. Corrige avec `python manage.py collectstatic --noinput`, puis redémarre
+   (ou lance simplement `bash deployer.sh`).
+
+Depuis la version d'octobre 2026, un fichier oublié ne provoque plus de 500 (le
+stockage retombe sur l'URL simple et l'écrit dans les logs), mais il faut quand
+même relancer `collectstatic` pour que les fichiers soient servis et mis en cache.
+
+**Ne laisse jamais `DEBUG=True` en production** pour contourner une erreur : les
+pages d'erreur affichent alors le code, les réglages et des données internes à
+n'importe quel visiteur.
 
 ### ✅ Point de contrôle Phase 2
 

@@ -13,6 +13,7 @@ import { ScreenBg } from '../../components/ScreenBg';
 import { PressableScale, CenterMessage, displayFont, bodyFont } from '../../components/ui';
 import { fetchMesCourses } from '../../services/livreur';
 import type { CourseDTO } from '../../services/dto';
+import { useTempsReel } from '../../lib/tempsReel';
 
 const ETAPE: Record<string, string> = {
   assignee: 'À démarrer',
@@ -33,11 +34,8 @@ export default function CoursesScreen() {
     finally { setLoading(false); }
   }, []);
 
-  useFocusEffect(useCallback(() => {
-    load();
-    const id = setInterval(load, 15000);
-    return () => clearInterval(id);
-  }, [load]));
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useTempsReel('missions', load);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true); await load(); setRefreshing(false);

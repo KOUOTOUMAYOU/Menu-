@@ -7,6 +7,7 @@ import json
 import secrets
 from datetime import timedelta
 from functools import wraps
+from core.temps_reel import messages_lus
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -483,7 +484,8 @@ def conversation_detail(request, pk):
         return redirect('core:resto_conversation', pk=pk)
 
     # Les messages du client sont lus dès l'ouverture du fil
-    conv.messages.filter(sender='client', is_read=False).update(is_read=True)
+    if conv.messages.filter(sender='client', is_read=False).update(is_read=True):
+        messages_lus(conv)  # accusés de lecture → temps réel (seulement si changement)
     return render(request, 'resto/conversation.html', {
         'resto': resto, 'conv': conv,
         'msgs': conv.messages.all(),

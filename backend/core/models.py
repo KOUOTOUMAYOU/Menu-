@@ -784,6 +784,9 @@ from .models_collecte import (  # noqa: E402,F401
 # ─── Moments de repas & bannières horaires animées ───────────
 from .models_moments import MomentRepas, BanniereMoment, StatBanniereMoment  # noqa: E402,F401
 
+# ─── Temps réel : versions de synchronisation par utilisateur ─
+from .models_temps_reel import VersionSync  # noqa: E402,F401
+
 # ─── Livraison libre (paramétrage, paiements livreurs, push) ──
 from .models_livraison import (  # noqa: E402,F401
     ParametrageLivraison, PalierLivraison, PaiementLivreur, AbandonLivraison,

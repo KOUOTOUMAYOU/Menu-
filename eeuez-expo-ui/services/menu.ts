@@ -91,6 +91,9 @@ export function sendMessageMedia(conversationId: number, imageUri: string, texte
 // ─── Favoris ─────────────────────────────────────────────────
 export const fetchFavoris = () =>
   apiGet<{ plat: number; plat_details: PlatDTO }[]>('/client/favoris', { auth: true });
+/** Identifiants seuls (démarrage) : ~50 Ko de fiches plats en moins. */
+export const fetchFavorisIds = () =>
+  apiGet<{ id: number; plat: number }[]>('/client/favoris', { auth: true, query: { champs: 'ids' } });
 
 export const toggleFavori = (platId: number) =>
   apiPost<FavoriToggleDTO>('/client/favoris', { plat: platId }, { auth: true });
@@ -98,6 +101,8 @@ export const toggleFavori = (platId: number) =>
 // ─── Abonnements ─────────────────────────────────────────────
 export const fetchAbonnements = () =>
   apiGet<{ restaurant: number; restaurant_details: RestoDTO }[]>('/client/abonnements', { auth: true });
+export const fetchAbonnementsIds = () =>
+  apiGet<{ id: number; restaurant: number }[]>('/client/abonnements', { auth: true, query: { champs: 'ids' } });
 
 export const toggleAbonnement = (restaurantId: number) =>
   apiPost<AbonnementToggleDTO>('/client/abonnements', { restaurant: restaurantId }, { auth: true });

@@ -49,11 +49,14 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt',
     'drf_spectacular',
     'django_rq',
+    'channels',
     'core',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # Avant tout middleware qui modifie la réponse : compresse le JSON de l'API
+    'core.middleware_compression.GZipApiMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -140,7 +143,9 @@ STORAGES = {
         'BACKEND': 'core.storage.ASCIIFileSystemStorage',
     },
     'staticfiles': {
-        'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+        # Manifeste + compression WhiteNoise, mais tolérant : un fichier oublié
+        # par collectstatic ne fait plus de 500 (cf. core/storage.py).
+        'BACKEND': 'core.storage.ManifesteTolerantStorage',
     },
 }
 
@@ -383,6 +388,17 @@ else:
             'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
         }
     }
+
+# ─── Temps réel : WebSocket (optionnel) ──────────────────────────────────────
+# REALTIME_WS=1 seulement si le backend tourne sous un serveur ASGI (Daphne /
+# Uvicorn, cf. backend/asgi.py). Sur hébergement mutualisé (Passenger/WSGI),
+# laisser à 0 : l'app reste sur /api/sync (polling léger, versions en base).
+REALTIME_WS = os.environ.get('REALTIME_WS', '0').strip().lower() in ('1', 'true', 'oui')
+CHANNEL_LAYERS = (
+    {'default': {'BACKEND': 'channels_redis.core.RedisChannelLayer', 'CONFIG': {'hosts': [REDIS_URL]}}}
+    if REDIS_URL else
+    {'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer'}}  # un seul process
+)
 
 # ─── File de tâches asynchrones (django-rq) ─────────────────────────────────
 # Le « plus tard » annoncé au-dessus, pour ne pas bloquer une requête (ex.

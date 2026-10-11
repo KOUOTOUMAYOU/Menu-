@@ -5,10 +5,11 @@
 from rest_framework import status, permissions
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
+from .temps_reel import messages_lus
 
 from datetime import timedelta
 
-from django.db.models import Avg, Count, Q, Sum
+from django.db.models import Avg, Count, Max, Q, Sum
 from django.utils import timezone
 
 from .models import (
@@ -16,7 +17,7 @@ from .models import (
     PlatNote, Conversation, Message, AdresseLivraison, Banniere,
 )
 from .classement_plats import annoter_popularite, classer_plats
-from .prechargement_plats import precharger_plats
+from .prechargement_plats import precharger_plats, precharger_restaurants
 from .serializers import (
     RestaurantProfileSerializer, PlatSerializer, CategorieSerializer,
     FavoriSerializer, AbonnementSerializer, AvisSerializer,
@@ -44,7 +45,8 @@ def restaurants_list(request):
     q = request.GET.get('q', '').strip()
     if q:
         qs = qs.filter(nom__icontains=q)
-    return Response(RestaurantProfileSerializer(qs, many=True, context={'request': request}).data)
+    restos = precharger_restaurants(list(qs), user=request.user)
+    return Response(RestaurantProfileSerializer(restos, many=True, context={'request': request}).data)
 
 
 @api_view(['GET'])
@@ -169,8 +171,12 @@ def _bannieres_ciblees(request):
 @permission_classes([permissions.IsAuthenticated])
 def favoris(request):
     if request.method == 'GET':
-        qs = Favori.objects.filter(client=request.user).select_related('plat')
-        return Response(FavoriSerializer(qs, many=True).data)
+        if request.GET.get('champs') == 'ids':
+            # Mode léger (démarrage de l'app) : seuls les identifiants servent
+            return Response(list(Favori.objects.filter(client=request.user).values('id', 'plat')))
+        favs = list(Favori.objects.filter(client=request.user).select_related('plat'))
+        precharger_plats([f.plat for f in favs], user=request.user)
+        return Response(FavoriSerializer(favs, many=True, context={'request': request}).data)
 
     plat_id = request.data.get('plat')
     if not plat_id:
@@ -196,8 +202,11 @@ def favoris(request):
 @permission_classes([permissions.IsAuthenticated])
 def abonnements(request):
     if request.method == 'GET':
-        qs = Abonnement.objects.filter(client=request.user).select_related('restaurant')
-        return Response(AbonnementSerializer(qs, many=True).data)
+        if request.GET.get('champs') == 'ids':
+            return Response(list(Abonnement.objects.filter(client=request.user).values('id', 'restaurant')))
+        abos = list(Abonnement.objects.filter(client=request.user).select_related('restaurant'))
+        precharger_restaurants([a.restaurant for a in abos], user=request.user)
+        return Response(AbonnementSerializer(abos, many=True, context={'request': request}).data)
 
     resto_id = request.data.get('restaurant')
     if not resto_id:
@@ -310,8 +319,19 @@ WELCOME_TEXT = "Bonjour ! Merci de votre intérêt pour « {plat} ». Comment po
 def conversations(request):
     """GET : mes conversations. POST {plat} : ouvre (ou retrouve) la discussion sur ce plat."""
     if request.method == 'GET':
-        qs = Conversation.objects.filter(client=request.user).select_related('plat', 'restaurant')
-        return Response(ConversationSerializer(qs, many=True, context={'request': request}).data)
+        convs = list(
+            Conversation.objects.filter(client=request.user).select_related('plat', 'restaurant')
+            .annotate(
+                _dernier_id=Max('messages__id'),
+                _non_lus=Count('messages', filter=Q(messages__sender='restaurant', messages__is_read=False)),
+            )
+        )
+        # Derniers messages : 1 requête pour toutes les conversations
+        derniers = Message.objects.in_bulk([c._dernier_id for c in convs if c._dernier_id])
+        for c in convs:
+            c._dernier = derniers.get(c._dernier_id)
+        precharger_plats([c.plat for c in convs], user=request.user)
+        return Response(ConversationSerializer(convs, many=True, context={'request': request}).data)
 
     plat_id = request.data.get('plat')
     try:
@@ -344,7 +364,8 @@ def conversation_messages(request, id):
         return Response({'error': 'Conversation introuvable'}, status=status.HTTP_404_NOT_FOUND)
 
     if request.method == 'GET':
-        conv.messages.filter(sender='restaurant', is_read=False).update(is_read=True)
+        if conv.messages.filter(sender='restaurant', is_read=False).update(is_read=True):
+            messages_lus(conv)  # accusés de lecture → temps réel (seulement si changement)
         return Response(MessageSerializer(conv.messages.all(), many=True).data)
 
     texte = (request.data.get('texte') or '').strip()
@@ -389,7 +410,9 @@ def recommandations(request):
         plats_payload.append(data)
 
     restos_payload = []
-    for resto, score, dist in recommendation.recommander_restaurants(lat, lon, limit=limit):
+    restos_classes = recommendation.recommander_restaurants(lat, lon, limit=limit)
+    precharger_restaurants([row[0] for row in restos_classes], user=request.user)
+    for resto, score, dist in restos_classes:
         data = RestaurantProfileSerializer(resto, context={'request': request}).data
         data['score'] = score
         data['distance_km'] = dist

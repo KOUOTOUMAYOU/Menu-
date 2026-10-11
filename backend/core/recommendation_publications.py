@@ -25,7 +25,9 @@ import base64
 import hashlib
 import json
 import time
+from types import SimpleNamespace
 
+from django.core.cache import cache
 from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -123,32 +125,58 @@ def _profil_affinite(user):
 
 def _affinite(pub, suivis, categories):
     suit = 1.0 if pub.restaurant_id in suivis else 0.0
-    cat = 0.0
-    if pub.plat_id and pub.plat and pub.plat.categorie_id:
-        cat = categories.get(pub.plat.categorie_id, 0.0)
+    cat = categories.get(pub.categorie_id, 0.0) if pub.categorie_id else 0.0
     return AFF_RESTAURANT * suit + AFF_CATEGORIE * cat
 
 
 # ─── Sélection des candidats ─────────────────────────────────
 
-def _candidats(avant):
-    """Pré-filtre indispensable : le moteur score en mémoire, on ne lui donne
-    jamais toute la table. Les compteurs sont annotés (pas de N+1)."""
-    base = (
-        Publication.objects.visibles()
-        .filter(created_at__lte=avant)
-        .select_related('restaurant', 'auteur', 'plat', 'plat__categorie')
-        .prefetch_related('medias')
-        .annotate(
-            n_likes=Count('likes', distinct=True),
-            n_commentaires=Count(
-                'commentaires', filter=Q(commentaires__supprime_par=''), distinct=True,
-            ),
-        )
+def _annoter_compteurs(qs):
+    return qs.annotate(
+        n_likes=Count('likes', distinct=True),
+        n_commentaires=Count('commentaires', filter=Q(commentaires__supprime_par=''), distinct=True),
     )
-    # Toutes les publications visibles (les plus récentes si le corpus
-    # dépasse la limite) : l'objectif est que chacune puisse être vue.
-    return list(base.order_by('-created_at')[:MAX_CANDIDATS])
+
+
+def _candidats(avant):
+    """Pré-filtre du classement, en version LÉGÈRE : seules les colonnes utiles
+    au score (date, restaurant, catégorie du plat, compteurs) — ni objets liés
+    ni médias. Les publications complètes ne sont chargées que pour la page
+    affichée (cf. classer_publications)."""
+    lignes = (
+        _annoter_compteurs(Publication.objects.visibles().filter(created_at__lte=avant))
+        .order_by('-created_at')
+        .values('pk', 'created_at', 'restaurant_id', 'plat__categorie_id', 'n_likes', 'n_commentaires')
+        [:MAX_CANDIDATS]
+    )
+    return [
+        SimpleNamespace(pk=l['pk'], created_at=l['created_at'], restaurant_id=l['restaurant_id'],
+                        categorie_id=l['plat__categorie_id'], n_likes=l['n_likes'], n_commentaires=l['n_commentaires'])
+        for l in lignes
+    ]
+
+
+def _ordre_classe(user, graine, bucket, avant):
+    """Identifiants de toutes les publications candidates, dans l'ordre du fil."""
+    candidats = _candidats(avant)
+    if not candidats:
+        return []
+    suivis, categories = _profil_affinite(user)
+    max_engagement = max((p.n_likes + 2 * p.n_commentaires for p in candidats), default=0)
+    scores = []
+    for pub in candidats:
+        engagement = _log_norm(pub.n_likes + 2 * pub.n_commentaires, max_engagement)
+        poids = (
+            PLANCHER
+            + W_ENGAGEMENT * engagement
+            + W_FRAICHEUR * _fraicheur(pub.created_at)
+            + W_AFFINITE * _affinite(pub, suivis, categories)
+        )
+        # Tirage pondéré : clé u^(1/poids), triée par ordre décroissant
+        scores.append((pub.pk, _jitter(graine, bucket, pub.pk) ** (1.0 / poids)))
+    # Tri déterministe : le pk départage les ex æquo pour garantir la stabilité.
+    scores.sort(key=lambda t: (-t[1], -t[0]))
+    return [pk for pk, _ in scores]
 
 
 # ─── Point d'entrée ──────────────────────────────────────────
@@ -157,15 +185,13 @@ def classer_publications(user=None, curseur=None, page=1, taille=10):
     """Retourne (publications_de_la_page, curseur, a_suivant).
 
     L'ordre est une fonction pure de (graine utilisateur, bucket, borne de date),
-    donc rejouable à l'identique d'une page à l'autre.
+    donc rejouable à l'identique d'une page à l'autre. Il est calculé une fois
+    par curseur puis gardé en cache : les pages suivantes ne font que
+    découper la liste et charger leurs 10 publications.
     """
     bucket, avant = decoder_curseur(curseur)
     if bucket is None:
         bucket, avant = bucket_courant(), timezone.now()
-
-    candidats = _candidats(avant)
-    if not candidats:
-        return [], encoder_curseur(bucket, avant), False
 
     # Graine de mélange : propre à l'utilisateur, stable dans le temps.
     if user and not user.is_anonymous:
@@ -173,34 +199,25 @@ def classer_publications(user=None, curseur=None, page=1, taille=10):
     else:
         graine = 'anonyme'
 
-    suivis, categories = _profil_affinite(user)
-
-    max_engagement = max(
-        (p.n_likes + 2 * p.n_commentaires for p in candidats), default=0,
-    )
-
-    scores = []
-    for pub in candidats:
-        engagement = _log_norm(pub.n_likes + 2 * pub.n_commentaires, max_engagement)
-        fraicheur = _fraicheur(pub.created_at)
-        affinite = _affinite(pub, suivis, categories)
-        poids = (
-            PLANCHER
-            + W_ENGAGEMENT * engagement
-            + W_FRAICHEUR * fraicheur
-            + W_AFFINITE * affinite
-        )
-        # Tirage pondéré : clé u^(1/poids), triée par ordre décroissant
-        score = _jitter(graine, bucket, pub.pk) ** (1.0 / poids)
-        scores.append((pub, score))
-
-    # Tri déterministe : le pk départage les ex æquo pour garantir la stabilité.
-    scores.sort(key=lambda t: (-t[1], -t[0].pk))
+    cle = 'feed:' + hashlib.sha1(f'{graine}|{getattr(user, "pk", "")}|{bucket}|{avant.isoformat()}'.encode()).hexdigest()
+    ordre = cache.get(cle)
+    if ordre is None:
+        ordre = _ordre_classe(user, graine, bucket, avant)
+        cache.set(cle, ordre, 30 * 60)  # durée de vie d'une session de défilement
 
     page = max(1, int(page or 1))
     taille = max(1, min(50, int(taille or 10)))
     debut = (page - 1) * taille
-    tranche = scores[debut:debut + taille]
-    a_suivant = len(scores) > debut + taille
+    ids = ordre[debut:debut + taille]
+    a_suivant = len(ordre) > debut + taille
 
-    return [p for p, _ in tranche], encoder_curseur(bucket, avant), a_suivant
+    # Publications complètes pour la page seulement (une publication masquée
+    # entre-temps disparaît simplement de la page).
+    par_id = {
+        p.pk: p for p in _annoter_compteurs(
+            Publication.objects.visibles().filter(pk__in=ids)
+            .select_related('restaurant', 'auteur', 'plat', 'plat__categorie')
+            .prefetch_related('medias')
+        )
+    }
+    return [par_id[i] for i in ids if i in par_id], encoder_curseur(bucket, avant), a_suivant

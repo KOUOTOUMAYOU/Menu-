@@ -4,11 +4,13 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Platform,
   View, Text, StyleSheet, ScrollView, FlatList, RefreshControl, ActivityIndicator,
   type ViewToken,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image as ExpoImage } from 'expo-image';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Search, SlidersHorizontal, Bell, Sun, Moon } from 'lucide-react-native';
 import { Brand, Radius, hexToRgba } from '../../constants/theme';
@@ -27,6 +29,9 @@ import { PublicationCard } from '../../components/PublicationCard';
 import { fetchFeed } from '../../services/publications';
 import type { PublicationDTO } from '../../services/dto';
 import { errorIcon } from '../../components/ErrorNotice';
+
+/** Publications chargées par page du fil (puis 10 de plus en arrivant en bas). */
+const TAILLE_PAGE_FIL = 10;
 
 
 /** Une ligne du fil : soit une publication, soit le bloc « Restaurants ». */
@@ -53,36 +58,57 @@ export default function HomeScreen() {
   // Le curseur fige le classement : sans lui, la page 2 serait recalculée
   // et on verrait des doublons.
   const [pubs, setPubs] = useState<PublicationDTO[]>([]);
-  const [curseur, setCurseur] = useState<string | undefined>();
-  const [page, setPage] = useState(1);
   const [aSuivant, setASuivant] = useState(false);
   const [chargePlus, setChargePlus] = useState(false);
+  // État de pagination en refs : lu et modifié de façon synchrone. Avec un
+  // simple state, onEndReached pouvait partir deux fois avant le re-rendu et
+  // charger deux fois la même page (doublons, requêtes inutiles).
+  const pagination = useRef({ page: 1, curseur: undefined as string | undefined, enCours: false, generation: 0 });
+  // La page suivante n'est demandée qu'après un vrai geste de défilement :
+  // sinon onEndReached se déclenche seul à l'affichage (contenu court) et
+  // enchaîne les pages sans que l'utilisateur ait rien fait.
+  const aDefile = useRef(false);
 
-  const chargerFeed = useCallback(async (reset = false) => {
+  const chargerPage = useCallback(async (reset: boolean) => {
+    const p = pagination.current;
+    if (p.enCours && !reset) return;
+    if (reset) { p.page = 1; p.curseur = undefined; p.generation += 1; }
+    const generation = p.generation;
+    p.enCours = true;
     try {
-      const res = await fetchFeed(reset ? 1 : page, reset ? undefined : curseur);
-      setPubs(prev => (reset ? res.resultats : [...prev, ...res.resultats]));
-      setCurseur(res.curseur);
-      setPage(reset ? 2 : page + 1);
+      const res = await fetchFeed(p.page, p.curseur, TAILLE_PAGE_FIL);
+      if (generation !== p.generation) return;  // un rafraîchissement a eu lieu entre-temps
+      p.curseur = res.curseur;
+      p.page += 1;
       setASuivant(res.aSuivant);
+      setPubs(prev => {
+        if (reset) return res.resultats;
+        const deja = new Set(prev.map(x => x.id));
+        return [...prev, ...res.resultats.filter(x => !deja.has(x.id))];
+      });
+      // Pré-chargement des images de la page reçue : elles sont déjà en cache
+      // quand l'utilisateur arrive dessus (défilement sans « trous » blancs).
+      const images = res.resultats.flatMap(x => x.medias.filter(m => m.type === 'image').map(m => m.url)).filter(Boolean);
+      if (images.length) ExpoImage.prefetch(images).catch(() => {});
     } catch {
-      if (reset) setPubs([]);
-      setASuivant(false);
+      if (reset) { setPubs([]); setASuivant(false); }
+      // échec d'une page suivante : on garde le fil et on réessaiera au prochain défilement
+    } finally {
+      if (generation === p.generation) p.enCours = false;
     }
-  }, [page, curseur]);
+  }, []);
 
-  useEffect(() => { chargerFeed(true); }, []);   // au montage uniquement
+  useEffect(() => { chargerPage(true); }, [chargerPage]);   // au montage uniquement
 
   const chargerSuite = useCallback(async () => {
-    if (chargePlus || !aSuivant) return;
+    if (!aSuivant || !aDefile.current || pagination.current.enCours) return;
     setChargePlus(true);
-    try { await chargerFeed(false); } finally { setChargePlus(false); }
-  }, [chargePlus, aSuivant, chargerFeed]);
+    try { await chargerPage(false); } finally { setChargePlus(false); }
+  }, [aSuivant, chargerPage]);
 
   const refreshAll = async () => {
-    await reloadCatalogue();
-    await reloadRecommendations();
-    await chargerFeed(true);
+    aDefile.current = false;
+    await Promise.allSettled([reloadCatalogue(), reloadRecommendations(), chargerPage(true)]);
   };
 
   // Le fil est une seule liste : le bloc « Restaurants » (juste après
@@ -272,8 +298,17 @@ export default function HomeScreen() {
           refreshControl={<RefreshControl refreshing={dataLoading} onRefresh={refreshAll} tintColor={Brand.accent} />}
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={viewabilityConfig}
+          onScrollBeginDrag={() => { aDefile.current = true; }}
           onEndReached={chargerSuite}
-          onEndReachedThreshold={0.6}
+          // Page suivante demandée un peu avant la fin (≈ 1 écran) : elle est
+          // souvent prête quand l'utilisateur atteint le bas.
+          onEndReachedThreshold={1}
+          // Rendu par lots : 10 publications à la fois, cartes hors écran
+          // démontées (vidéos et images lourdes → mémoire maîtrisée).
+          initialNumToRender={3}
+          maxToRenderPerBatch={4}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
           ListFooterComponent={
             chargePlus
               ? <ActivityIndicator color={Brand.accent} style={{ marginVertical: 20 }} />

@@ -8,6 +8,7 @@ import { AppProvider, useApp } from '../context/AppContext';
 import { ToastProvider } from '../context/ToastContext';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { AnimatedSplash } from '../components/AnimatedSplash';
+import { declencherSync } from '../lib/tempsReel';
 
 function ThemedStatusBar() {
   const { mode } = useApp();
@@ -36,7 +37,11 @@ function NotificationRouter() {
         }
       });
     } catch { /* push indisponible sur cet environnement */ }
-    return () => sub?.remove();
+    // Notification reçue app ouverte : synchronisation immédiate (le statut
+    // de la commande, un message… viennent probablement de changer).
+    let recue: { remove: () => void } | undefined;
+    try { recue = Notifications.addNotificationReceivedListener(() => declencherSync()); } catch { /* idem */ }
+    return () => { sub?.remove(); recue?.remove(); };
   }, [router, user?.role]);
   return null;
 }

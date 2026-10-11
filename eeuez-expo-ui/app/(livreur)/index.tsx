@@ -15,6 +15,7 @@ import { useToast } from '../../context/ToastContext';
 import { fetchPool, acceptMission } from '../../services/livreur';
 import type { MissionPoolDTO } from '../../services/dto';
 import { friendlyMessage } from '../../services/errors';
+import { useTempsReel } from '../../lib/tempsReel';
 
 export default function MissionsScreen() {
   const { colors, user } = useApp();
@@ -35,11 +36,9 @@ export default function MissionsScreen() {
     }
   }, []);
 
-  useFocusEffect(useCallback(() => {
-    load();
-    const id = setInterval(load, 15000);
-    return () => clearInterval(id);
-  }, [load]));
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+  // Nouvelle mission libre ou mission attribuée : rechargement immédiat
+  useTempsReel(['pool', 'missions'], load);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);

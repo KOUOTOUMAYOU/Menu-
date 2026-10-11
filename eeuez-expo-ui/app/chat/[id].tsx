@@ -20,8 +20,8 @@ import type { ConversationDTO, MessageDTO } from '../../services/dto';
 import { iconForPlat, gradForId, absMedia, formatPrice } from '../../data/menuData';
 import { DishTile, PressableScale, FadeSlideIn, Loader, displayFont, bodyFont } from '../../components/ui';
 import { useToast } from '../../context/ToastContext';
+import { useTempsReel } from '../../lib/tempsReel';
 
-const POLL_MS = 6000;
 
 /** Message optimiste : affiché avant confirmation serveur, en opacité réduite. */
 type ChatMessage = MessageDTO & { pending?: boolean };
@@ -55,9 +55,9 @@ export default function ChatScreen() {
       .then(list => setConv(list.find(c => c.id === convId) ?? null))
       .catch(() => {});
     loadMessages();
-    const timer = setInterval(loadMessages, POLL_MS);
-    return () => clearInterval(timer);
   }, [convId, loadMessages]);
+  // Nouveaux messages / accusés de lecture : rechargés dès qu'ils existent
+  useTempsReel('messages', loadMessages, { rapide: true });
 
   useEffect(() => {
     const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);

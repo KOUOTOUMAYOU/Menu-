@@ -16,6 +16,7 @@ import * as authService from '../services/auth';
 import { obtenirJeton, type Fournisseur } from '../services/socialAuth';
 import * as menu from '../services/menu';
 import { deviceCountry } from '../lib/geo';
+import { reinitialiserSync } from '../lib/tempsReel';
 import { setAuthExpiredHandler } from '../services/http';
 import { registerForPush, resetPushRegistration } from '../services/push';
 import { useToast } from './ToastContext';
@@ -371,21 +372,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loadUserState = useCallback(async () => {
-    try {
-      const [favs, abos] = await Promise.all([menu.fetchFavoris(), menu.fetchAbonnements()]);
-      setLikes(Object.fromEntries(favs.map(f => [f.plat, true])));
-      setFollows(Object.fromEntries(abos.map(a => [a.restaurant, true])));
-    } catch {
-      // silencieux : l'utilisateur n'est peut-être pas connecté
-    }
-    // Les likes de publications sont chargés à part : une erreur ici ne doit
-    // pas empêcher favoris et abonnements d'être hydratés.
-    try {
-      const liked = await publications.fetchPublicationsLikees();
-      setPubLikes(Object.fromEntries(liked.map(p => [p.id, true])));
-    } catch {
-      // idem
-    }
+    // Trois chargements indépendants, en parallèle ; un échec n'empêche pas
+    // les autres d'hydrater l'état. Seuls les identifiants sont demandés.
+    const [favs, abos, liked] = await Promise.allSettled([
+      menu.fetchFavorisIds(), menu.fetchAbonnementsIds(), publications.fetchPublicationsLikees(),
+    ]);
+    if (favs.status === 'fulfilled') setLikes(Object.fromEntries(favs.value.map(f => [f.plat, true])));
+    if (abos.status === 'fulfilled') setFollows(Object.fromEntries(abos.value.map(a => [a.restaurant, true])));
+    if (liked.status === 'fulfilled') setPubLikes(Object.fromEntries(liked.value.map(p => [p.id, true])));
   }, []);
 
   // Renvoie false en cas d'échec plutôt que de laisser l'appelant deviner :
@@ -445,19 +439,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const stored = await authService.getStoredUser();
       if (stored) setUser(stored);
       setAuthReady(true);
-      await reloadCatalogue();
-      await reloadRecommendations();
-      await checkBannieres();
+      // Tout part en parallèle : ces chargements sont indépendants. Enchaînés
+      // un par un, ils faisaient attendre l'accueil plusieurs secondes.
+      const taches: Promise<unknown>[] = [reloadCatalogue(), reloadRecommendations(), checkBannieres()];
       if (stored) {
         registerForPush();
         if (stored.role === 'client') {
-          await loadUserState();
-          await reloadOrders();
-          await reloadAddresses();
-          // Les points ont pu évoluer côté serveur depuis la dernière session.
-          await refreshUser();
+          taches.push(
+            loadUserState(), reloadOrders(), reloadAddresses(),
+            // Les points ont pu évoluer côté serveur depuis la dernière session.
+            refreshUser(),
+          );
         }
       }
+      await Promise.allSettled(taches);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -480,17 +475,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     reloadCatalogue(); // ordre des plats personnalisé (ville, goûts) — sans bloquer l'entrée
     registerForPush();
     if (u.role === 'client') {
-      await loadUserState();
-      await reloadOrders();
-      await reloadAddresses();
+      await Promise.allSettled([loadUserState(), reloadOrders(), reloadAddresses()]);
     }
   };
   const register = async (p: authService.RegisterParams) => {
     const u = await authService.registerClient(p);
     setUser(u);
     reloadCatalogue();
-    await reloadOrders();
-    await reloadAddresses();
+    await Promise.allSettled([reloadOrders(), reloadAddresses()]);
   };
   const updateUser = async (p: authService.ProfileUpdate) => {
     const villeAvant = user?.ville;
@@ -519,6 +511,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // renverrait aussitôt dans l'app.
     try { await authService.logout(); } catch { /* best-effort */ }
     resetPushRegistration();
+    reinitialiserSync();  // le prochain compte repart de zéro (versions, WebSocket)
     setUser(null);
     setLikes({});
     setFollows({});

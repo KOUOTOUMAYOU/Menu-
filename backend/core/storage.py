@@ -46,3 +46,41 @@ class DocumentKYBStorage(ASCIIFileSystemStorage):
 
 
 kyb_storage = DocumentKYBStorage()
+
+
+# ═══════════════════════════════════════════════════════════
+#  Fichiers statiques en production : manifeste TOLÉRANT
+#
+#  En DEBUG=False, le stockage « manifeste » de WhiteNoise lève une
+#  ValueError — donc une page 500 — pour tout {% static %} absent de
+#  staticfiles.json. C'est ce qui arrive quand un fichier statique est
+#  ajouté au code mais que `collectstatic` n'a pas été relancé sur le
+#  serveur : la page casse en production alors qu'elle marche en DEBUG=True
+#  (où le manifeste n'est pas utilisé).
+#
+#  Ici, une entrée manquante retombe sur l'URL non versionnée (le fichier
+#  reste servi s'il a été copié) et est signalée dans les logs, au lieu de
+#  faire tomber la page. `python manage.py check` liste aussi ces oublis
+#  (cf. core/checks.py).
+# ═══════════════════════════════════════════════════════════
+import logging
+
+from whitenoise.storage import CompressedManifestStaticFilesStorage
+
+log_statiques = logging.getLogger('core.statiques')
+
+
+class ManifesteTolerantStorage(CompressedManifestStaticFilesStorage):
+    manifest_strict = False
+
+    def stored_name(self, name):
+        cle = self.clean_name(name)
+        if self.hashed_files and cle not in self.hashed_files:
+            log_statiques.warning(
+                "Fichier statique absent du manifeste : %s — relancez `python manage.py collectstatic`.", name,
+            )
+        try:
+            return super().stored_name(name)
+        except ValueError:
+            # Fichier jamais copié dans STATIC_ROOT : URL non versionnée plutôt qu'une 500
+            return cle

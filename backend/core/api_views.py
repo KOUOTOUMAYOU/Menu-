@@ -44,6 +44,7 @@ from .paiements import routeur as routeur_paiement, traitement as traitement_pai
 from .paiements.base import NotificationVersement, WebhookInvalide
 from .paiements.registre import adaptateur as adaptateur_paiement
 from . import fidelite
+from .prechargement_plats import precharger_commandes
 from .compte import supprimer_compte_client, SuppressionImpossible
 
 logger = logging.getLogger(__name__)
@@ -466,6 +467,11 @@ class ClientCommandeViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         return Commande.objects.filter(client=self.request.user).order_by('-created_at')
 
+    def list(self, request, *args, **kwargs):
+        # Préchargement groupé : ~15 requêtes au total au lieu de ~36 par commande
+        commandes = precharger_commandes(self.get_queryset(), user=request.user)
+        return Response(self.get_serializer(commandes, many=True).data)
+
     def retrieve(self, request, *args, **kwargs):
         # L'app interroge la commande après le paiement : si elle attend
         # encore, on vérifie chez l'agrégateur sans attendre le webhook.
@@ -874,7 +880,11 @@ class RestaurantCommandeViewSet(viewsets.ReadOnlyModelViewSet):
         return Commande.objects.filter(
             restaurant=self.request.user.restaurant_profile, paiement_confirme=True,
         )
-        
+
+    def list(self, request, *args, **kwargs):
+        commandes = precharger_commandes(self.filter_queryset(self.get_queryset()), user=request.user)
+        return Response(self.get_serializer(commandes, many=True).data)
+
     @action(detail=True, methods=['put'])
     def accept(self, request, pk=None):
         commande = self.get_object()
@@ -949,6 +959,7 @@ class LivreurMissionViewSet(viewsets.ViewSet):
             .select_related('commande', 'commande__restaurant', 'commande__client')
             .order_by('created_at')
         )
+        precharger_commandes([l.commande for l in livraisons if l.commande], user=request.user)
         return Response([
             {**self._commande_data(l.commande),
              'livraison': LivraisonCourseSerializer(l).data}

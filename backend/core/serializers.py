@@ -98,10 +98,16 @@ class RestaurantProfileSerializer(serializers.ModelSerializer):
             'reservations_actives', 'plats_a_emporter_actifs', 'livraison_active',
         ]
 
+    # Les valeurs « _… » sont posées par precharger_restaurants (anti N+1) ;
+    # à défaut, calcul unitaire (détail d'un restaurant).
     def get_nombre_plats(self, obj):
+        if hasattr(obj, '_nb_plats'):
+            return obj._nb_plats
         return obj.plats.filter(is_available=True, is_visible=True).count()
 
     def get_nombre_abonnes(self, obj):
+        if hasattr(obj, '_nb_abonnes'):
+            return obj._nb_abonnes
         return obj.abonnes.count()
 
     def get_is_following(self, obj):
@@ -109,9 +115,13 @@ class RestaurantProfileSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         if not request or not request.user or request.user.is_anonymous:
             return False
+        if hasattr(obj, '_est_suivi'):
+            return obj._est_suivi
         return obj.abonnes.filter(client=request.user).exists()
 
     def get_plat_du_jour(self, obj):
+        if hasattr(obj, '_plat_du_jour_id'):
+            return obj._plat_du_jour_id
         from django.utils import timezone
         p = obj.plats.filter(plat_du_jour_le=timezone.localdate(), is_available=True).first()
         return p.id if p else None
@@ -551,8 +561,10 @@ class ConversationSerializer(serializers.ModelSerializer):
         return obj.restaurant.nom if obj.restaurant else None
 
     def get_dernier_message(self, obj):
-        last = obj.messages.last()
+        last = obj._dernier if hasattr(obj, '_dernier') else obj.messages.last()  # préchargé par la vue
         return MessageSerializer(last).data if last else None
 
     def get_non_lus(self, obj):
+        if hasattr(obj, '_non_lus'):
+            return obj._non_lus
         return obj.messages.filter(sender='restaurant', is_read=False).count()
