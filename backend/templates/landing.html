@@ -140,6 +140,13 @@ section{position:relative;overflow:hidden}
 .nav-theme-btn .icon-moon{display:block}
 :root[data-theme="light"] .nav-theme-btn .icon-sun{display:block}
 :root[data-theme="light"] .nav-theme-btn .icon-moon{display:none}
+.nav-api{
+  display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:10px;font-size:.84rem;font-weight:600;
+  color:var(--green);background:rgba(232,89,28,.08);border:1px solid rgba(232,89,28,.3);transition:var(--t);white-space:nowrap
+}
+.nav-api svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;transition:transform .4s var(--ease)}
+.nav-api:hover{background:rgba(232,89,28,.16);border-color:var(--green);transform:translateY(-1px)}
+.nav-api:hover svg{transform:rotate(-20deg)}
 .nav-hamburger{display:none;flex-direction:column;gap:5px;padding:8px;background:none;border:none;cursor:pointer}
 .nav-hamburger span{display:block;width:22px;height:2px;background:var(--txt2);border-radius:2px;transition:var(--t)}
 
@@ -561,6 +568,7 @@ section{position:relative;overflow:hidden}
      (« Comment ça marche » notamment) — bascule sur le hamburger dès ce
      palier plutôt qu'à 768px seulement. */
   .nav-links,.nav-cta{display:none}
+  .nav-api{padding:8px 10px}.nav-api span{display:none}
   .nav-hamburger{display:flex}
 }
 @media(max-width:768px){
@@ -614,6 +622,10 @@ section{position:relative;overflow:hidden}
     <a href="#fonctionnalites" class="nav-link">Fonctionnalités</a>
   </div>
   <div style="display:flex;align-items:center;gap:10px;">
+    <a href="{% url 'partenaire-documentation' %}" class="nav-api" title="API Partenaires : documentation et obtention d'une clé">
+      <svg viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+      <span>Clé API</span>
+    </a>
     <a href="{% url 'core:login' %}" class="nav-link" style="display:flex;align-items:center;gap:6px;">
       <svg viewBox="0 0 24 24" fill="none" stroke-width="2" width="15" height="15"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
       Admin
@@ -636,6 +648,7 @@ section{position:relative;overflow:hidden}
   <a href="#restaurants" onclick="document.getElementById('navMobile').classList.remove('open')">Restaurants</a>
   <a href="#menu" onclick="document.getElementById('navMobile').classList.remove('open')">Menu</a>
   <a href="#fonctionnalites" onclick="document.getElementById('navMobile').classList.remove('open')">Fonctionnalités</a>
+  <a href="{% url 'partenaire-documentation' %}">🔑 Clé API — Développeurs &amp; partenaires</a>
   <a href="{% url 'core:login' %}">Espace Admin / Restaurant</a>
   <a href="#telechargement" class="nav-cta" onclick="document.getElementById('navMobile').classList.remove('open')">Télécharger l'app</a>
 </div>

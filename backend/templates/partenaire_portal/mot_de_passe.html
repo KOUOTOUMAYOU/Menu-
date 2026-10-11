@@ -1,14 +1,44 @@
 {% extends 'partenaire_portal/base.html' %}
-{% block title %}Mot de passe{% endblock %}
+{% block title %}Sécurité{% endblock %}
+{% block mobile_title %}Sécurité{% endblock %}
 {% block content %}
-<h1>Changer le mot de passe</h1>
-<div class="card" style="max-width:420px;">
-  <form method="post">
-    {% csrf_token %}
-    <div class="field"><label>Mot de passe actuel</label><input type="password" name="actuel" required></div>
-    <div class="field"><label>Nouveau mot de passe (8 caractères minimum)</label><input type="password" name="nouveau" required minlength="8"></div>
-    <div class="field"><label>Confirmation</label><input type="password" name="confirmation" required minlength="8"></div>
-    <button type="submit">Changer le mot de passe</button>
-  </form>
+<div class="page-head anim-up"><div><h1>Sécurité du compte</h1><p>Mot de passe du portail — distinct de vos secrets API.</p></div></div>
+<div class="grid-main">
+  <div class="card anim-up d1">
+    <h3 class="card-title">Changer le mot de passe</h3>
+    <p class="card-sub">8 caractères minimum. Utilisez un gestionnaire de mots de passe.</p>
+    <form method="post">
+      {% csrf_token %}
+      <div class="field"><label for="m-a">Mot de passe actuel</label><input id="m-a" type="password" name="actuel" required autocomplete="current-password"></div>
+      <div class="field"><label for="m-n">Nouveau mot de passe</label><input id="m-n" type="password" name="nouveau" required minlength="8" autocomplete="new-password">
+        <div class="progress" style="margin-top:8px;height:5px"><span id="strength" style="width:0;animation:none;transition:width .3s"></span></div>
+        <div class="hint" id="strengthLabel">Robustesse</div></div>
+      <div class="field"><label for="m-c">Confirmation</label><input id="m-c" type="password" name="confirmation" required minlength="8" autocomplete="new-password"></div>
+      <button type="submit" class="btn btn-primary">Mettre à jour</button>
+    </form>
+  </div>
+  <div class="stack anim-up d2">
+    <div class="card">
+      <h3 class="card-title">Bonnes pratiques</h3>
+      <ul class="muted small" style="padding-left:18px;margin:0;line-height:1.9">
+        <li>Ne partagez pas l'accès au portail : il permet d'émettre et révoquer des clés.</li>
+        <li>Faites une rotation de vos clés API régulièrement.</li>
+        <li>En cas de doute, révoquez la clé concernée depuis <a href="{% url 'partner_portal:cles' %}">Clés API</a>.</li>
+      </ul>
+    </div>
+  </div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var i = document.getElementById('m-n'), bar = document.getElementById('strength'), lab = document.getElementById('strengthLabel');
+  i.addEventListener('input', function () {
+    var v = i.value, s = 0;
+    if (v.length >= 8) s++; if (v.length >= 12) s++; if (/[A-Z]/.test(v) && /[a-z]/.test(v)) s++; if (/\d/.test(v)) s++; if (/[^A-Za-z0-9]/.test(v)) s++;
+    bar.style.width = (s / 5 * 100) + '%';
+    lab.textContent = ['Trop court', 'Faible', 'Moyen', 'Bon', 'Fort', 'Excellent'][s];
+  });
+})();
+</script>
 {% endblock %}

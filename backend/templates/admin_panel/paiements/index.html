@@ -71,7 +71,7 @@
   <div class="glass-card ag-carte {% if a.utilisable and not a.disjoncteur %}ok{% elif a.obj.en_maintenance or a.disjoncteur %}warn{% elif not a.ad.implemente %}off{% elif a.obj.actif %}err{% else %}off{% endif %}">
     <div class="ag-tete">
       <span class="ag-logo">{{ a.ad.nom|slice:":2" }}</span>
-      <div><div class="ag-nom">{{ a.ad.nom }}</div><div class="ag-sous">{% if a.ad.flux == 'push' %}Validation sur le téléphone{% else %}Page de paiement{% endif %} · {{ a.nb_routes }} route{{ a.nb_routes|pluralize }}</div></div>
+      <div><div class="ag-nom">{{ a.ad.nom }}</div><div class="ag-sous">{% if a.ad.flux == 'push' %}Validation sur le téléphone{% else %}Page de paiement{% endif %} · {{ a.nb_routes }} route{{ a.nb_routes|pluralize }}{% if a.nb_routes_retrait %} · {{ a.nb_routes_retrait }} retrait{{ a.nb_routes_retrait|pluralize }}{% endif %}{% if a.environnement %} · <b style="color:{% if a.environnement == 'Production' %}#22C55E{% else %}#F5A623{% endif %};">{{ a.environnement }}</b>{% endif %}</div></div>
       {% if not a.ad.implemente %}<span class="py-pill py-info">Intégration à venir</span>
       {% elif a.disjoncteur %}<span class="py-pill py-warn">Écarté (pannes)</span>
       {% elif a.obj.en_maintenance %}<span class="py-pill py-warn">Maintenance</span>
@@ -87,6 +87,7 @@
       <div class="ag-stat"><b>{{ a.payes }}</b><span>payées</span></div>
       <div class="ag-stat"><b>{% if a.duree %}{{ a.duree }} ms{% else %}—{% endif %}</b><span>réponse</span></div>
     </div>
+    {% if a.sait_verser %}<div class="py-aide">🏦 Versements 24 h : {% if a.versements.total %}<b>{{ a.versements.verses }}</b> versé{{ a.versements.verses|pluralize }} · {{ a.versements.en_attente }} en attente{% if a.versements.echecs %} · <span style="color:#EF4444;">{{ a.versements.echecs }} échec{{ a.versements.echecs|pluralize }}</span>{% endif %}{% else %}aucun{% endif %}</div>{% endif %}
     {% if a.bascules %}<div class="py-aide">↪ {{ a.bascules }} paiement{{ a.bascules|pluralize }} reçu{{ a.bascules|pluralize }} en secours.</div>{% endif %}
     {% endif %}
 
@@ -114,6 +115,10 @@
         <form method="post" action="{% url 'core:paiements_agregateur' a.obj.code %}">{% csrf_token %}
           <input type="hidden" name="action" value="activer"><button class="btn btn-primary btn-sm" {% if not a.ad.implemente %}disabled title="Intégration à venir"{% endif %}>Activer</button></form>
       {% endif %}
+      {% if a.ad.implemente %}
+        <form method="post" action="{% url 'core:paiements_agregateur' a.obj.code %}">{% csrf_token %}
+          <input type="hidden" name="action" value="tester"><button class="btn btn-secondary btn-sm" title="Vérifie les clés et l'accès réel à l'API">Tester la connexion</button></form>
+      {% endif %}
       {% if a.disjoncteur %}
         <form method="post" action="{% url 'core:paiements_agregateur' a.obj.code %}">{% csrf_token %}
           <input type="hidden" name="action" value="reinitialiser_disjoncteur"><button class="btn btn-secondary btn-sm">Réarmer</button></form>
@@ -125,9 +130,10 @@
 
 {# ─── Bascule de crise ─── #}
 <div class="glass-card crise" style="margin-top:22px;">
-  <div style="font-weight:800;color:var(--text-primary);">🚨 Bascule de crise</div>
+  <div style="font-weight:800;color:var(--text-primary);">🚨 Bascule de crise — {% if sens == 'retrait' %}retraits{% else %}encaissements{% endif %}</div>
   <div class="py-aide" style="margin-top:4px;">Met un agrégateur en <b>priorité 1</b> pour un pays (et éventuellement une ville ou un seul opérateur) ; les autres passent en secours. Effet immédiat sur les paiements suivants.</div>
-  <form method="post" action="{% url 'core:paiements_bascule' %}" data-confirmer="Basculer le trafic de paiement ?">{% csrf_token %}
+  <form method="post" action="{% url 'core:paiements_bascule' %}" data-confirmer="Basculer {% if sens == 'retrait' %}les retraits{% else %}les encaissements{% endif %} ?">{% csrf_token %}
+    <input type="hidden" name="sens" value="{{ sens }}">
     <label>Pays<select name="pays" required>{% for c, n, d in pays_ouverts %}<option value="{{ c }}">{{ d }} {{ n }}</option>{% endfor %}</select></label>
     <label>Ville (facultatif)<input type="text" name="ville" placeholder="Tout le pays"></label>
     <label>Opérateur<select name="operateur"><option value="">Tous les opérateurs</option>{% for o in operateurs %}<option value="{{ o.code }}">{{ o.nom }}</option>{% endfor %}</select></label>
@@ -137,14 +143,19 @@
 </div>
 
 {# ─── Routes par pays ─── #}
-<div class="py-section">Routes de paiement <small>principal → secours, dans l'ordre de priorité</small></div>
+<div class="py-section" id="routes">Routes <small>principal → secours, dans l'ordre de priorité</small></div>
+<nav class="py-onglets sens-onglets" style="margin-bottom:14px;">
+  <a href="?sens=encaissement#routes" class="{% if sens == 'encaissement' %}actif{% endif %}">💳 Encaissements <small>(paiement des clients)</small>{% if nb_routes_par_sens.encaissement %} <span class="n">{{ nb_routes_par_sens.encaissement }}</span>{% endif %}</a>
+  <a href="?sens=retrait#routes" class="{% if sens == 'retrait' %}actif{% endif %}">🏦 Retraits <small>(restaurants & livreurs)</small>{% if nb_routes_par_sens.retrait %} <span class="n">{{ nb_routes_par_sens.retrait }}</span>{% endif %}</a>
+</nav>
+{% if sens == 'retrait' %}<div class="py-aide" style="margin:-4px 0 14px;">Un versement part du <b>solde détenu chez l'agrégateur</b> : choisissez celui qui a de l'argent. Bascule vers le secours <b>uniquement</b> si l'échec est certain (refus, solde insuffisant, connexion impossible) — jamais en cas de doute, pour ne pas verser deux fois. Sans route de retrait, les versements restent à faire à la main.</div>{% endif %}
 {% for p in pays_blocs %}
 <div class="glass-card pays-bloc">
   <div class="pays-tete">
     <span style="font-size:1.4rem;">{{ p.drapeau }}</span>
     <b>{{ p.nom }}</b>
     {% if p.conf %}{% if p.conf.actif %}<span class="py-pill py-ok">Ouvert · {{ p.conf.devise }}</span>{% else %}<span class="py-pill py-off">Fermé</span>{% endif %}{% else %}<span class="py-pill py-warn">Pays non déclaré</span>{% endif %}
-    <a href="{% url 'core:paiements_route_create' %}?pays={{ p.code }}" class="btn btn-secondary btn-sm">+ Route</a>
+    <a href="{% url 'core:paiements_route_create' %}?pays={{ p.code }}&sens={{ sens }}" class="btn btn-secondary btn-sm">+ Route</a>
   </div>
   {% for ville, ops in p.lieux %}
   <div class="lieu">
@@ -167,11 +178,11 @@
     {% endfor %}
   </div>
   {% empty %}
-  <div class="vide py-aide">Aucune route : les clients de ce pays ne peuvent pas payer en ligne. <a href="{% url 'core:paiements_route_create' %}?pays={{ p.code }}">Créer une route</a></div>
+  <div class="vide py-aide">{% if sens == 'retrait' %}Aucune route de retrait : les versements de ce pays se font à la main.{% else %}Aucune route : les clients de ce pays ne peuvent pas payer en ligne.{% endif %} <a href="{% url 'core:paiements_route_create' %}?pays={{ p.code }}&sens={{ sens }}">Créer une route</a></div>
   {% endfor %}
 </div>
 {% empty %}
-<div class="glass-card vide py-aide">Aucune route configurée.</div>
+<div class="glass-card vide py-aide">Aucune route {% if sens == 'retrait' %}de retrait{% endif %} configurée. <a href="{% url 'core:paiements_route_create' %}?sens={{ sens }}">Créer une route</a></div>
 {% endfor %}
 
 {% include 'admin_panel/publications/_confirmation.html' %}

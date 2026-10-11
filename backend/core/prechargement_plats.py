@@ -30,7 +30,7 @@ def precharger_plats(plats, user=None):
     # étrangères déjà chargées (select_related) ne sont pas re-demandées.
     prefetch_related_objects(
         plats,
-        'restaurant', 'categorie', 'photos', 'elements_inclus',
+        'restaurant', 'categorie', 'photos', 'elements_inclus', 'moments',
         Prefetch('groupes_complements', queryset=GroupeComplement.objects.prefetch_related('options')),
     )
 

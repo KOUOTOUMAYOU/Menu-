@@ -88,7 +88,7 @@ def _charger_config():
             for p in PaysPaiement.objects.all()
         },
         'routes': [
-            (r.pays_code, r.ville_normalisee, r.operateur.code, r.agregateur.code, r.priorite)
+            (r.pays_code, r.ville_normalisee, r.operateur.code, r.agregateur.code, r.priorite, r.sens)
             for r in RoutePaiement.objects.filter(actif=True).select_related('operateur', 'agregateur')
         ],
     }
@@ -131,17 +131,21 @@ def utilisable(code, cfg=None):
     return True, ''
 
 
-def candidats(pays_code, ville, operateur, cfg=None):
+def candidats(pays_code, ville, operateur, cfg=None, sens='encaissement'):
     """Agrégateurs à essayer, dans l'ordre (disjoncteurs ouverts en dernier)."""
     from core.models_bannieres import normaliser_ville
     cfg = cfg or config()
     ville_n = normaliser_ville(ville)  # même normalisation que RoutePaiement.ville_normalisee
-    routes = [r for r in cfg['routes'] if r[0] == pays_code and r[2] == operateur]
+    routes = [r for r in cfg['routes'] if r[0] == pays_code and r[2] == operateur and r[5] == sens]
     propres_a_la_ville = [r for r in routes if ville_n and r[1] == ville_n]
     retenues = propres_a_la_ville or [r for r in routes if r[1] == '']
     codes = []
-    for _p, _v, _o, code, _prio in sorted(retenues, key=lambda r: r[4]):
-        if code not in codes and utilisable(code, cfg)[0]:
+    for _p, _v, _o, code, _prio, _s in sorted(retenues, key=lambda r: r[4]):
+        if code in codes or not utilisable(code, cfg)[0]:
+            continue
+        ad = ADAPTATEURS[code]
+        pret = ad.retraits_possibles(pays_code) if sens == 'retrait' else ad.est_configure_pour(pays_code)
+        if pret:
             codes.append(code)
     return [c for c in codes if not disjoncteur.est_ouvert(c)] + [c for c in codes if disjoncteur.est_ouvert(c)]
 
@@ -266,6 +270,8 @@ def _journaliser(modele, objet, reference, code, operateur, pays_code, ville, mo
             flux=resultat.flux if resultat.ok else '', bascule=bascule,
             statut='en_attente' if resultat.ok else 'echec_lancement',
             provider_reference=(resultat.provider_reference or '')[:100],
+            jeton_notification=(resultat.jeton_notification or '')[:255],
+            reference_externe=(resultat.reference_externe or '')[:64],
             erreur=(resultat.erreur or '')[:300], duree_ms=duree,
         )
     except Exception:

@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% block title %}{{ r.reference }} — Remboursements{% endblock %}
+{% block topbar_title %}Remboursement {{ r.reference }}{% endblock %}
+{% block extra_css %}{% include 'admin_panel/paiements/_css.html' %}{% include 'admin_panel/remboursements/_css.html' %}{% endblock %}
+
+{% block content %}
+<div class="breadcrumb anim-fade-up">
+  <a href="{% url 'core:remboursements' %}">Remboursements</a><span class="breadcrumb-sep">›</span>
+  <span class="breadcrumb-current">{{ r.reference }}</span>
+</div>
+<div class="page-header anim-fade-up">
+  <div><h1 class="page-title">{{ r.reference }} · {{ r.montant|floatformat:0 }} {{ r.devise }}</h1>
+  <p class="page-subtitle">Créé le {{ r.created_at|date:"d/m/Y à H:i" }} par {{ r.cree_par.get_full_name|default:r.cree_par.email|default:"—" }}</p></div>
+  <div style="margin-left:auto;">{% include 'admin_panel/remboursements/_statut.html' %}</div>
+</div>
+
+<div class="rb-grille">
+  <div style="display:flex;flex-direction:column;gap:16px;">
+    {% if r.message %}<div class="rb-bandeau {% if r.statut == 'rembourse' %}api{% elif r.statut == 'echoue' %}alerte{% else %}versement{% endif %}">{{ r.message }}</div>{% endif %}
+
+    <div class="glass-card rb-carte">
+      <h3>Remboursement</h3>
+      <div class="rb-ligne"><span>Montant</span><b>{{ r.montant|floatformat:0 }} {{ r.devise }} <small style="color:var(--text-muted);">sur {{ r.montant_paye|floatformat:0 }} payés</small></b></div>
+      <div class="rb-ligne"><span>Client</span><b>{{ r.client.get_full_name|default:r.client.email|default:"—" }}</b></div>
+      <div class="rb-ligne"><span>Mode</span><b>{{ r.get_mode_display }}{% if r.agregateur %} · {{ r.agregateur }}{% endif %}</b></div>
+      {% if r.mode != 'api' %}<div class="rb-ligne"><span>Numéro crédité</span><b>{{ r.telephone|default:"—" }}{% if r.operateur %} · {{ r.operateur }}{% endif %}</b></div>{% endif %}
+      <div class="rb-ligne"><span>Imputation</span><b>{% if r.imputation == 'plateforme' %}Plateforme{% else %}{{ r.restaurant.nom }} : {{ r.part_restaurant|floatformat:0 }} F déduits de son solde{% endif %}</b></div>
+      {% if r.provider_reference %}<div class="rb-ligne"><span>Réf. agrégateur</span><b><code>{{ r.provider_reference }}</code></b></div>{% endif %}
+      {% if r.reference_manuelle %}<div class="rb-ligne"><span>Réf. opération manuelle</span><b><code>{{ r.reference_manuelle }}</code></b></div>{% endif %}
+      {% if r.processed_at %}<div class="rb-ligne"><span>Traité le</span><b>{{ r.processed_at|date:"d/m/Y H:i" }}</b></div>{% endif %}
+      <div style="margin-top:12px;"><div class="py-aide"><b>Motif</b></div><div style="white-space:pre-wrap;color:var(--text-primary);font-size:.88rem;margin-top:4px;">{{ r.motif }}</div></div>
+    </div>
+
+    <div class="glass-card" style="padding:0;overflow-x:auto;">
+      <table class="data-table">
+        <thead><tr><th>Tentative</th><th>Agrégateur</th><th>Statut</th><th>Réponse</th></tr></thead>
+        <tbody>
+        {% for t in tentatives %}
+          <tr><td style="font-size:.8rem;white-space:nowrap;">{{ t.created_at|date:"d/m H:i:s" }}<div class="rb-meta"><code>{{ t.reference_externe|truncatechars:20 }}</code></div></td>
+              <td>{{ t.agregateur }}{% if t.bascule %} <span class="py-pill py-warn">secours</span>{% endif %}</td>
+              <td>{% if t.statut == 'complete' %}<span class="py-pill py-ok">Versé</span>{% elif t.statut == 'en_attente' %}<span class="py-pill py-info">En attente</span>{% else %}<span class="py-pill py-err">{{ t.get_statut_display }}</span>{% endif %}</td>
+              <td style="font-size:.78rem;color:var(--text-muted);">{{ t.erreur|default:"—" }}</td></tr>
+        {% empty %}<tr><td colspan="4" style="text-align:center;padding:20px;color:var(--text-muted);">Aucune tentative automatique.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:16px;">
+    <div class="glass-card rb-carte">
+      <h3>Actions</h3>
+      {% if r.statut == 'en_cours' %}
+        <form method="post" action="{% url 'core:remboursement_action' r.pk %}">{% csrf_token %}<input type="hidden" name="action" value="verifier">
+          <button class="btn btn-secondary" style="width:100%;justify-content:center;">↻ Vérifier le statut maintenant</button></form>
+        <p class="py-aide" style="margin-top:8px;">La confirmation arrive aussi automatiquement (notification de l'agrégateur ou vérification planifiée).</p>
+      {% endif %}
+      {% if r.statut == 'echoue' %}
+        <form method="post" action="{% url 'core:remboursement_action' r.pk %}" data-confirmer="Relancer ce remboursement de {{ r.montant|floatformat:0 }} F ?">{% csrf_token %}<input type="hidden" name="action" value="relancer">
+          <button class="btn btn-primary" style="width:100%;justify-content:center;">Relancer le remboursement</button></form>
+      {% endif %}
+      {% if r.statut == 'a_traiter' or r.statut == 'echoue' %}
+        <form method="post" action="{% url 'core:remboursement_action' r.pk %}" style="margin-top:14px;display:flex;flex-direction:column;gap:8px;"
+              data-confirmer="Confirmer que {{ r.montant|floatformat:0 }} F ont été versés à la main au client ?">{% csrf_token %}
+          <input type="hidden" name="action" value="manuel">
+          <label class="form-label" style="margin:0;">Versé à la main ? Référence de l'opération</label>
+          <input type="text" name="reference_operation" class="input-field" placeholder="Ex. MP251011.1203.A12345" required minlength="4">
+          <button class="btn btn-secondary" style="justify-content:center;">Confirmer le remboursement manuel</button>
+        </form>
+      {% endif %}
+      {% if r.statut == 'rembourse' %}<p class="py-aide">✅ Remboursement terminé{% if r.client %} — le client a été notifié{% endif %}.</p>{% endif %}
+      <a href="{% url 'core:remboursement_nouveau' %}?ref={{ r.reference_paiement|urlencode }}" class="btn btn-secondary btn-sm" style="margin-top:14px;justify-content:center;">Voir le paiement {{ r.reference_paiement }}</a>
+    </div>
+
+    <div class="glass-card rb-carte">
+      <h3>Journal d'audit</h3>
+      {% for a in audit %}
+      <div class="rb-ligne"><span>{{ a.created_at|date:"d/m H:i" }} · {{ a.user.get_full_name|default:a.user.email|default:"—" }}</span><b style="font-size:.76rem;">{{ a.action }}</b></div>
+      {% empty %}<p class="py-aide">—</p>{% endfor %}
+    </div>
+  </div>
+</div>
+{% include 'admin_panel/publications/_confirmation.html' %}
+{% include 'admin_panel/publications/_moderation_css.html' %}
+{% endblock %}

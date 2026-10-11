@@ -9,9 +9,13 @@
 #  pipe-joints, jamais sur le corps brut directement.
 #
 #  Requête attendue :
-#    X-EEUEZ-Key       : api_key du credential (identifiant, pas secret)
-#    X-EEUEZ-Timestamp : epoch secondes (anti-rejeu, tolérance ci-dessous)
-#    X-EEUEZ-Signature : HMAC-SHA256(secret, "timestamp|method|full_path|sha256(body)")
+#    X-Menu-Key       : api_key du credential (identifiant, pas secret)
+#    X-Menu-Timestamp : epoch secondes (anti-rejeu, tolérance ci-dessous)
+#    X-Menu-Signature : HMAC-SHA256(secret, "timestamp|method|full_path|sha256(body)")
+#
+#  Les anciens noms X-EEUEZ-* restent acceptés (intégrations écrites avant le
+#  renommage de la marque en « Menu ») : ne pas les retirer sans prévenir
+#  chaque partenaire actif.
 # ═══════════════════════════════════════════════════════════
 
 import hashlib
@@ -30,6 +34,17 @@ def _hash_body(request):
     return hashlib.sha256(corps).hexdigest()
 
 
+PREFIXES_ENTETES = ('X-Menu-', 'X-EEUEZ-')
+
+
+def _entete(request, nom):
+    for prefixe in PREFIXES_ENTETES:
+        valeur = request.headers.get(prefixe + nom)
+        if valeur:
+            return valeur
+    return None
+
+
 def construire_message_signature(*, timestamp, method, full_path, body_hash):
     return f'{timestamp}|{method.upper()}|{full_path}|{body_hash}'
 
@@ -38,9 +53,9 @@ class PartnerAPIKeyAuthentication(BaseAuthentication):
     www_authenticate_realm = 'partner-api'
 
     def authenticate(self, request):
-        api_key = request.headers.get('X-EEUEZ-Key')
-        signature = request.headers.get('X-EEUEZ-Signature')
-        timestamp = request.headers.get('X-EEUEZ-Timestamp')
+        api_key = _entete(request, 'Key')
+        signature = _entete(request, 'Signature')
+        timestamp = _entete(request, 'Timestamp')
 
         if not api_key and not signature and not timestamp:
             # Pas une requête partenaire : laisse la place à un autre schéma

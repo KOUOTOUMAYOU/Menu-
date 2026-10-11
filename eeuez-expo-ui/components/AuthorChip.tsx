@@ -77,7 +77,7 @@ export function AuthorChip({ auteur }: { auteur: AuteurMiniDTO }) {
             </View>
 
             <Text style={[bodyFont(11.5, '500'), { color: colors.faint, textAlign: 'center', marginTop: 12 }]}>
-              Contributeur de la communauté EEUEZ
+              Contributeur de la communauté Menu
             </Text>
           </View>
         </View>

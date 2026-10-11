@@ -12,9 +12,18 @@
 
 <form method="post" class="glass-card anim-fade-up" style="padding:26px;max-width:720px;">
   {% csrf_token %}
+  <div class="form-group" style="margin-bottom:16px;">
+    <label class="form-label">Type de route *</label>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <label class="py-pill {% if sens != 'retrait' %}py-ok{% else %}py-off{% endif %}" style="cursor:pointer;padding:9px 14px;"><input type="radio" name="sens" value="encaissement" {% if sens != 'retrait' %}checked{% endif %} {% if route %}disabled{% endif %}> 💳 Encaissement (clients)</label>
+      <label class="py-pill {% if sens == 'retrait' %}py-ok{% else %}py-off{% endif %}" style="cursor:pointer;padding:9px 14px;"><input type="radio" name="sens" value="retrait" {% if sens == 'retrait' %}checked{% endif %} {% if route %}disabled{% endif %}> 🏦 Retrait (restaurants & livreurs)</label>
+      {% if route %}<input type="hidden" name="sens" value="{{ route.sens }}">{% endif %}
+    </div>
+  </div>
   <p class="py-aide" style="margin-bottom:18px;">
-    « Dans ce <b>pays</b> (ou cette <b>ville</b>), les paiements <b>de cet opérateur</b> passent par <b>cet agrégateur</b>. »
-    La priorité 1 est l'agrégateur principal ; 2, 3… sont les secours utilisés automatiquement en cas de panne.
+    « Dans ce <b>pays</b> (ou cette <b>ville</b>), {% if sens == 'retrait' %}les versements <b>vers cet opérateur</b> partent du solde de{% else %}les paiements <b>de cet opérateur</b> passent par{% endif %} <b>cet agrégateur</b>. »
+    La priorité 1 est l'agrégateur principal ; 2, 3… sont les secours{% if sens == 'retrait' %} (utilisés seulement si l'échec est certain){% else %} utilisés automatiquement en cas de panne{% endif %}.
+    {% if sens == 'retrait' %}<br>Agrégateurs capables de verser : <b>{{ sait_verser|join:", "|default:"aucun" }}</b>.{% endif %}
   </p>
   <div class="grid-2" style="gap:16px;">
     <div class="form-group">

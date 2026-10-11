@@ -14,7 +14,9 @@ from .serializers import PlatSerializer, RestaurantProfileSerializer
 
 class PartenairePlatSerializer(PlatSerializer):
     class Meta(PlatSerializer.Meta):
-        fields = [f for f in PlatSerializer.Meta.fields if f not in ('ma_note', 'est_favori')]
+        # « moments » : identifiants internes à l'app (bannières horaires), sans
+        # endpoint partenaire pour les lire — non exposés.
+        fields = [f for f in PlatSerializer.Meta.fields if f not in ('ma_note', 'est_favori', 'moments')]
 
 
 class PartenaireRestaurantProfileSerializer(RestaurantProfileSerializer):
@@ -29,9 +31,15 @@ class DemandePartenaireSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'nom_commercial', 'raison_sociale', 'pays', 'numero_rccm', 'numero_contribuable',
             'secteur', 'site_web', 'app_url', 'contact_nom', 'contact_email', 'contact_telephone',
-            'adresse', 'description_cas_usage', 'statut', 'created_at',
+            'adresse', 'description_cas_usage', 'plan_souhaite', 'statut', 'created_at',
         ]
         read_only_fields = ['id', 'statut', 'created_at']
+
+    def create(self, validated_data):
+        if validated_data.get('plan_souhaite'):
+            from django.utils import timezone
+            validated_data['plan_souhaite_le'] = timezone.now()
+        return super().create(validated_data)
 
 
 class DocumentKYBSerializer(serializers.ModelSerializer):

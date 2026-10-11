@@ -7,7 +7,9 @@ from django.conf import settings
 
 from core import camerpay as api  # appels via le module : les tests peuvent le simuler
 from ..base import (
-    Adaptateur, DemandePaiement, EvenementPaiement, FLUX_REDIRECTION, ResultatLancement, WebhookInvalide,
+    ECHEC, EN_COURS, INCERTAIN,
+    Adaptateur, DemandePaiement, DemandeVersement, EvenementPaiement, FLUX_REDIRECTION, ResultatLancement,
+    ResultatVersement, WebhookInvalide,
 )
 
 # Opérateur interne → payment_method CamerPay
@@ -82,3 +84,22 @@ class CamerPay(Adaptateur):
             return None
         return EvenementPaiement(reference=reference, provider_reference=provider_reference,
                                  statut=api.STATUT_PAR_CAMERPAY.get(statut), brut={'status': statut})
+
+    # ─── Versements (POST /payouts/batch, historique) ───
+    @property
+    def retraits(self):
+        # Décaissement CamerPay seulement s'il a été explicitement activé
+        return bool(getattr(settings, 'CAMERPAY_PAYOUT_ENABLED', False))
+
+    def verser(self, demande: DemandeVersement) -> ResultatVersement:
+        donnees, erreur = api.initier_payout_batch(
+            reference=demande.reference_externe,
+            beneficiaries=[{'phone': demande.telephone, 'amount': int(demande.montant),
+                            'name': demande.motif, 'operator': METHODE.get(demande.operateur, '')}],
+        )
+        if erreur:
+            # « Impossible de contacter » = exception réseau : peut-être parti
+            return ResultatVersement(INCERTAIN if erreur.startswith('Impossible de contacter') else ECHEC, erreur=erreur)
+        # Batch accepté ≠ argent versé (approbation côté CamerPay) : confirmation manuelle
+        ref = (donnees or {}).get('batch_id') or (donnees or {}).get('reference') or demande.reference_externe
+        return ResultatVersement(EN_COURS, provider_reference=str(ref), brut=donnees or {})

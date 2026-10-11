@@ -9,7 +9,7 @@ from datetime import timedelta
 import json
 
 from core.utils.json_script import json_pour_script
-from core.models import Commande, Transaction, RestaurantProfile, RetraitFonds
+from core.models import Commande, Transaction, RestaurantProfile, RetraitFonds, RoutePaiement
 from core.payout import executer_retrait
 from .dashboard import admin_required
 
@@ -107,6 +107,8 @@ def retraits_view(request):
         'retraits': retraits,
         'en_attente': retraits.filter(statut='en_attente'),
         'payout_auto': getattr(settings, 'CAMERPAY_PAYOUT_ENABLED', False),
+        'routes_retrait': sorted({str(r.agregateur) for r in RoutePaiement.objects.filter(
+            sens='retrait', actif=True).select_related('agregateur')}),
         'active_page': 'finances',
     })
 

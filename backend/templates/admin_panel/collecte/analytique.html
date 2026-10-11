@@ -1,0 +1,445 @@
+{% extends 'base.html' %}
+{% block title %}Analytique — {{ formulaire.titre }} — Menu Admin{% endblock %}
+{% block topbar_title %}Analytique du formulaire{% endblock %}
+
+{% block extra_css %}
+<style>
+  .an-filtres { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:20px; }
+  .an-filtres select { width:auto; min-width:180px; }
+  .an-q { padding:22px; margin-bottom:18px; animation:anIn .35s ease both; }
+  @keyframes anIn { from { opacity:0; transform:translateY(8px); } }
+  .an-q-tete { display:flex; gap:12px; align-items:flex-start; margin-bottom:14px; }
+  .an-q-num { width:30px; height:30px; border-radius:9px; background:var(--accent-orange-dim); color:var(--accent-orange); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:.82rem; flex-shrink:0; }
+  .an-q-titre { font-weight:700; color:var(--text-primary); line-height:1.35; }
+  .an-q-sous { font-size:.76rem; color:var(--text-secondary); margin-top:3px; }
+  .an-q-corps { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:20px; align-items:center; }
+  @media (max-width: 1000px) { .an-q-corps { grid-template-columns:1fr; } }
+  .an-tableau { width:100%; border-collapse:collapse; font-size:.82rem; }
+  .an-tableau td { padding:7px 4px; border-bottom:1px solid var(--border); color:var(--text-primary); }
+  .an-tableau td.n { text-align:right; font-variant-numeric:tabular-nums; color:var(--text-secondary); white-space:nowrap; }
+  .an-tableau td.pct { text-align:right; font-weight:700; width:56px; font-variant-numeric:tabular-nums; }
+  .an-tableau img { width:26px; height:26px; border-radius:7px; object-fit:cover; vertical-align:middle; margin-right:8px; }
+  .an-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .an-stat { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:12px; text-align:center; }
+  .an-stat b { display:block; font-size:1.3rem; color:var(--text-primary); font-variant-numeric:tabular-nums; }
+  .an-stat span { font-size:.68rem; text-transform:uppercase; letter-spacing:.04em; color:var(--text-secondary); }
+  .an-textes { max-height:320px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; }
+  .an-texte { padding:10px 12px; border-radius:12px; background:var(--bg-card); border:1px solid var(--border); font-size:.84rem; color:var(--text-primary); }
+  .an-texte small { display:block; color:var(--text-secondary); font-size:.7rem; margin-top:4px; }
+  .an-vide { color:var(--text-secondary); font-size:.84rem; padding:12px 0; }
+  .tc-controles { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; margin-bottom:14px; }
+  .tc-controles label { display:flex; flex-direction:column; gap:5px; font-size:.7rem; text-transform:uppercase; letter-spacing:.05em; color:var(--text-secondary); font-weight:700; }
+  .tc-controles select { min-width:200px; max-width:280px; text-transform:none; letter-spacing:0; }
+  .tc-case { flex-direction:row !important; align-items:center; text-transform:none !important; letter-spacing:0 !important; font-size:.82rem !important; font-weight:600 !important; color:var(--text-primary) !important; gap:7px !important; padding-bottom:9px; cursor:pointer; }
+  .tc-scroll { overflow:auto; max-height:560px; border:1px solid var(--border); border-radius:12px; }
+  .tc-table { border-collapse:separate; border-spacing:0; font-size:.82rem; min-width:100%; }
+  .tc-table th, .tc-table td { padding:9px 12px; border-bottom:1px solid var(--border); border-right:1px solid var(--border); white-space:nowrap; }
+  .tc-table thead th { position:sticky; top:0; z-index:2; background:var(--bg-secondary); color:var(--text-secondary); font-size:.72rem; font-weight:700; text-align:right; }
+  .tc-table thead th:first-child { text-align:left; left:0; z-index:3; }
+  .tc-table tbody th { position:sticky; left:0; z-index:1; background:var(--bg-secondary); text-align:left; font-weight:600; color:var(--text-primary); max-width:280px; overflow:hidden; text-overflow:ellipsis; }
+  .tc-table td { text-align:right; font-variant-numeric:tabular-nums; color:var(--text-primary); }
+  .tc-table .total { font-weight:800; background:var(--bg-tertiary); }
+  .tc-table tr.total-ligne th, .tc-table tr.total-ligne td { font-weight:800; background:var(--bg-tertiary); border-top:2px solid var(--border-hover); }
+  .tc-table td small { display:block; color:var(--text-secondary); font-size:.68rem; font-weight:500; }
+  .tc-note { font-size:.74rem; color:var(--text-secondary); margin-top:10px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="breadcrumb anim-fade-up">
+  <a href="{% url 'core:formulaire_list' %}">Collecte de données</a>
+  <span class="breadcrumb-sep">›</span>
+  <span class="breadcrumb-current">Analytique</span>
+</div>
+<div class="page-header anim-fade-up">
+  <div>
+    <h1 class="page-title">{{ formulaire.titre }} <span class="badge {{ etat_badge }}" style="vertical-align:middle;font-size:.72rem;">{{ etat_libelle }}</span></h1>
+    <p class="page-subtitle">{{ stats.questions|length }} question{{ stats.questions|length|pluralize }}{% if formulaire.plafond_reponses %} · plafond {{ formulaire.plafond_reponses }} réponses{% endif %}</p>
+  </div>
+  <div style="margin-left:auto;display:flex;gap:10px;flex-wrap:wrap;">
+    <a href="{% url 'core:formulaire_reponses' formulaire.pk %}?pays={{ filtre_pays }}&ville={{ filtre_ville|urlencode }}" class="btn btn-secondary">Liste des réponses</a>
+    <a href="{% url 'core:formulaire_export_csv' formulaire.pk %}?pays={{ filtre_pays }}&ville={{ filtre_ville|urlencode }}" class="btn btn-secondary">⬇ Export CSV</a>
+    <a href="{% url 'core:formulaire_edit' formulaire.pk %}" class="btn btn-primary">Modifier</a>
+  </div>
+</div>
+
+<form method="get" class="an-filtres">
+  <select name="pays" class="input-field input-select" onchange="this.form.submit()">
+    <option value="">Tous les pays</option>
+    {% for p in pays_dispo %}<option value="{{ p.code }}" {% if p.code == filtre_pays %}selected{% endif %}>{{ p.nom }}</option>{% endfor %}
+  </select>
+  <select name="ville" class="input-field input-select" onchange="this.form.submit()">
+    <option value="">Toutes les villes</option>
+    {% for v in villes_dispo %}<option value="{{ v }}" {% if v == filtre_ville %}selected{% endif %}>{{ v }}</option>{% endfor %}
+  </select>
+  {% if filtre_pays or filtre_ville %}<a href="?" class="btn btn-secondary btn-sm">Réinitialiser</a>{% endif %}
+</form>
+
+<div class="kpi-grid" style="margin-bottom:20px;">
+  <div class="kpi-card" style="--kpi-color:var(--accent-blue);--kpi-bg:var(--accent-blue-dim);--kpi-glow:var(--glow-blue);">
+    <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></div>
+    <div class="kpi-value" data-count="{{ stats.resume.total }}">{{ stats.resume.total }}</div>
+    <div class="kpi-label">Formulaires vus</div>
+    <div class="kpi-sub">clients qui ont répondu ou fermé</div>
+  </div>
+  <div class="kpi-card" style="--kpi-color:var(--accent-green);--kpi-bg:var(--accent-green-dim);--kpi-glow:var(--glow-green);">
+    <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></div>
+    <div class="kpi-value" data-count="{{ stats.resume.completes }}">{{ stats.resume.completes }}</div>
+    <div class="kpi-label">Complétés</div>
+    <div class="kpi-sub">{% if formulaire.plafond_reponses %}sur un plafond de {{ formulaire.plafond_reponses }}{% else %}réponses envoyées{% endif %}</div>
+  </div>
+  <div class="kpi-card" style="--kpi-color:var(--accent-orange);--kpi-bg:var(--accent-orange-dim);--kpi-glow:var(--glow-orange);">
+    <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></div>
+    <div class="kpi-value" data-count="{{ stats.resume.non_interesses }}">{{ stats.resume.non_interesses }}</div>
+    <div class="kpi-label">Non intéressés</div>
+    <div class="kpi-sub">ont fermé le popup</div>
+  </div>
+  <div class="kpi-card" style="--kpi-color:var(--accent-amber);--kpi-bg:var(--accent-amber-dim);--kpi-glow:var(--glow-amber);">
+    <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg></div>
+    <div class="kpi-value">{{ stats.resume.taux_completion }}%</div>
+    <div class="kpi-label">Taux de complétion</div>
+    <div class="kpi-sub">complétés / formulaires vus</div>
+  </div>
+</div>
+
+{% if stats.resume.total %}
+<div class="charts-grid charts-grid-2" style="margin-bottom:20px;">
+  <div class="chart-card">
+    <div class="chart-card-header"><div>
+      <div class="chart-title">Réponses par jour</div>
+      <div class="chart-subtitle">Complétés et non intéressés</div>
+    </div></div>
+    <div class="chart-container" style="height:240px;"><canvas id="chEvolution" role="img" aria-label="Réponses par jour"></canvas></div>
+  </div>
+  <div class="chart-card">
+    <div class="chart-card-header"><div>
+      <div class="chart-title">Villes</div>
+      <div class="chart-subtitle">Formulaires vus par ville (12 premières)</div>
+    </div></div>
+    {% if stats.villes %}
+    <div class="chart-container" style="height:240px;"><canvas id="chVilles" role="img" aria-label="Formulaires vus par ville"></canvas></div>
+    {% else %}<p class="an-vide">Ville inconnue pour ces clients.</p>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+
+{% if tableau_croise.lignes %}
+<div class="glass-card an-q" id="tableau-croise">
+  <div class="an-q-tete">
+    <span class="an-q-num">⊞</span>
+    <div style="flex:1;">
+      <div class="an-q-titre">Tableau croisé dynamique</div>
+      <div class="an-q-sous">Croisez deux questions (ou une question avec la ville, le pays, le statut, le mois) — le tableau se recalcule instantanément.</div>
+    </div>
+  </div>
+  <div class="tc-controles">
+    <label>Lignes<select id="tcLignes" class="input-field input-select"></select></label>
+    <button type="button" class="btn btn-secondary btn-sm" id="tcInverser" title="Inverser lignes et colonnes" style="margin-bottom:4px;">⇄</button>
+    <label>Colonnes<select id="tcColonnes" class="input-field input-select"></select></label>
+    <label>Valeur<select id="tcValeur" class="input-field input-select"></select></label>
+    <label>Affichage<select id="tcAffichage" class="input-field input-select">
+      <option value="n">Nombre de clients</option>
+      <option value="total">% du total</option>
+      <option value="ligne">% par ligne</option>
+      <option value="colonne">% par colonne</option>
+    </select></label>
+    <label class="tc-case"><input type="checkbox" id="tcSansReponse"> Afficher « sans réponse »</label>
+    <button type="button" class="btn btn-secondary btn-sm" id="tcExport" style="margin-left:auto;margin-bottom:4px;">⬇ Exporter ce tableau</button>
+  </div>
+  <div class="tc-scroll"><table class="tc-table" id="tcTable"></table></div>
+  <p class="tc-note" id="tcNote"></p>
+</div>
+{% endif %}
+
+{% for bloc in stats.questions %}
+{% with q=bloc.question %}
+<div class="glass-card an-q" style="animation-delay:{{ forloop.counter0|stringformat:'d' }}0ms;">
+  <div class="an-q-tete">
+    <span class="an-q-num">{{ forloop.counter }}</span>
+    <div style="flex:1;">
+      <div class="an-q-titre">{{ q.texte }}</div>
+      <div class="an-q-sous">{{ q.get_type_display }} · {{ bloc.nb_reponses }} réponse{{ bloc.nb_reponses|pluralize }}{% if bloc.sans_reponse > 0 %} · {{ bloc.sans_reponse }} sans réponse{% endif %}{% if q.choix_multiples %} · plusieurs choix possibles (total &gt; 100 %){% endif %}</div>
+    </div>
+  </div>
+
+  {% if not bloc.nb_reponses %}
+    <p class="an-vide">Pas encore de réponse à cette question.</p>
+  {% elif bloc.vue == 'options' %}
+    <div class="an-q-corps">
+      <div class="chart-container" style="height:{% widthratio bloc.options|length 1 40 %}px;min-height:120px;max-height:420px;"><canvas id="ch-{{ q.pk }}" role="img" aria-label="Répartition des réponses"></canvas></div>
+      <table class="an-tableau">
+        {% for o in bloc.options %}
+        <tr>
+          <td>{% if o.image %}<img src="{{ o.image }}" alt="">{% endif %}{{ o.libelle }}</td>
+          <td class="n">{{ o.n }}</td>
+          <td class="pct">{{ o.pct }} %</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+  {% elif bloc.vue == 'distribution' %}
+    {% if 'moyenne' in bloc %}
+    <div class="an-stats" style="margin-bottom:14px;">
+      <div class="an-stat"><b>{{ bloc.moyenne }}</b><span>{% if q.type == 'note' %}Note moyenne /5{% else %}Moyenne{% endif %}</span></div>
+      <div class="an-stat"><b>{{ bloc.mediane }}</b><span>Médiane</span></div>
+      <div class="an-stat"><b>{{ bloc.min|floatformat:"-2" }}</b><span>Min</span></div>
+      <div class="an-stat"><b>{{ bloc.max|floatformat:"-2" }}</b><span>Max</span></div>
+    </div>
+    {% endif %}
+    <div class="chart-container" style="height:220px;"><canvas id="ch-{{ q.pk }}" role="img" aria-label="Distribution des réponses"></canvas></div>
+  {% else %}
+    <div class="an-textes">
+      {% for t in bloc.textes %}
+      <div class="an-texte">{{ t.texte|linebreaksbr }}<small>{{ t.soumission__updated_at|date:"d/m/Y H:i" }}{% if t.soumission__ville %} · {{ t.soumission__ville }}{% endif %}</small></div>
+      {% endfor %}
+    </div>
+  {% endif %}
+</div>
+{% endwith %}
+{% endfor %}
+
+{{ graphes|json_script:"donnees-graphes" }}
+{{ evolution|json_script:"donnees-evolution" }}
+{{ stats.villes|json_script:"donnees-villes" }}
+{{ tableau_croise|json_script:"donnees-tableau-croise" }}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  if (typeof Chart === 'undefined') return;
+  var css = getComputedStyle(document.documentElement);
+  var encre = (css.getPropertyValue('--text-secondary') || '#9CA3AF').trim();
+  var grille = (css.getPropertyValue('--border') || 'rgba(255,255,255,0.08)').trim();
+  // Couleurs validées (vert / orange, contrastées en clair comme en sombre)
+  var VERT = '#38A169', ORANGE = '#E8591C';
+  var lire = function (id) { return JSON.parse(document.getElementById(id).textContent); };
+
+  Chart.defaults.color = encre;
+  Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
+  Chart.defaults.font.size = 11;
+  var axe = { grid: { color: grille }, border: { display: false }, ticks: { color: encre } };
+  var sansGrille = { grid: { display: false }, border: { display: false }, ticks: { color: encre } };
+  var infobulle = { backgroundColor: 'rgba(17,17,24,.95)', titleColor: '#F9FAFB', bodyColor: '#D1D5DB', padding: 10, cornerRadius: 8, displayColors: true };
+  var barre = { borderRadius: 4, borderSkipped: 'start', maxBarThickness: 26 };
+
+  // Évolution quotidienne : barres empilées, 2 séries + légende
+  var evo = lire('donnees-evolution');
+  var cEvo = document.getElementById('chEvolution');
+  if (cEvo && evo.length) {
+    new Chart(cEvo, {
+      type: 'bar',
+      data: {
+        labels: evo.map(function (d) { var p = d.jour.split('-'); return p[2] + '/' + p[1]; }),
+        datasets: [
+          Object.assign({ label: 'Complétés', data: evo.map(function (d) { return d.complete; }), backgroundColor: VERT, borderColor: 'transparent', borderWidth: 1 }, barre),
+          Object.assign({ label: 'Non intéressés', data: evo.map(function (d) { return d.non_interesse; }), backgroundColor: ORANGE, borderColor: 'transparent', borderWidth: 1 }, barre),
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { position: 'top', align: 'end', labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true } }, tooltip: infobulle },
+        scales: { x: Object.assign({ stacked: true }, sansGrille), y: Object.assign({ stacked: true, beginAtZero: true, ticks: { precision: 0, color: encre } }, axe) },
+      },
+    });
+  }
+
+  // Villes : une seule série → une seule teinte, pas de légende
+  var villes = lire('donnees-villes');
+  var cVilles = document.getElementById('chVilles');
+  if (cVilles && villes.length) {
+    new Chart(cVilles, {
+      type: 'bar',
+      data: { labels: villes.map(function (v) { return v.ville; }), datasets: [Object.assign({ label: 'Formulaires vus', data: villes.map(function (v) { return v.n; }), backgroundColor: ORANGE }, barre)] },
+      options: {
+        indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: Object.assign({}, infobulle, { callbacks: { afterLabel: function (ctx) { return villes[ctx.dataIndex].c + ' complétés'; } } }) },
+        scales: { x: Object.assign({ beginAtZero: true, ticks: { precision: 0, color: encre } }, axe), y: sansGrille },
+      },
+    });
+  }
+
+  // Une figure par question
+  lire('donnees-graphes').forEach(function (g) {
+    var c = document.getElementById('ch-' + g.id);
+    if (!c) return;
+    var total = g.valeurs.reduce(function (a, b) { return a + b; }, 0);
+    var horizontal = ['choix_unique', 'choix_multiple', 'liste', 'grille_images'].indexOf(g.type) !== -1;
+    var couleurs = g.type === 'oui_non' ? [VERT, ORANGE] : ORANGE;
+    new Chart(c, {
+      type: 'bar',
+      data: { labels: g.labels, datasets: [Object.assign({ label: 'Réponses', data: g.valeurs, backgroundColor: couleurs }, barre)] },
+      options: {
+        indexAxis: horizontal || g.type === 'oui_non' ? 'y' : 'x',
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: Object.assign({}, infobulle, { displayColors: false, callbacks: {
+            label: function (ctx) { var n = ctx.parsed[ctx.chart.options.indexAxis === 'y' ? 'x' : 'y']; return n + ' réponse' + (n > 1 ? 's' : '') + (total ? ' · ' + Math.round(100 * n / total) + ' %' : ''); },
+          } }),
+        },
+        scales: (horizontal || g.type === 'oui_non')
+          ? { x: Object.assign({ beginAtZero: true, ticks: { precision: 0, color: encre } }, axe), y: sansGrille }
+          : { x: sansGrille, y: Object.assign({ beginAtZero: true, ticks: { precision: 0, color: encre } }, axe) },
+      },
+    });
+  });
+})();
+</script>
+<script>
+// ─── Tableau croisé dynamique ───────────────────────────────
+(function () {
+  var source = document.getElementById('donnees-tableau-croise');
+  if (!source || !document.getElementById('tcTable')) return;
+  var D = JSON.parse(source.textContent);
+  var SANS = '(sans réponse)';
+  var dims = {}; D.dimensions.forEach(function (d) { dims[d.cle] = d; });
+  var $ = function (id) { return document.getElementById(id); };
+  var etatCle = 'tc-formulaire-{{ formulaire.pk }}';
+
+  function remplir(select, avecAucune) {
+    var groupes = {};
+    if (avecAucune) select.appendChild(new Option('— Aucune (total) —', ''));
+    D.dimensions.forEach(function (d) {
+      if (!groupes[d.groupe]) { groupes[d.groupe] = document.createElement('optgroup'); groupes[d.groupe].label = d.groupe; select.appendChild(groupes[d.groupe]); }
+      groupes[d.groupe].appendChild(new Option(d.libelle.length > 60 ? d.libelle.slice(0, 57) + '…' : d.libelle, d.cle));
+    });
+  }
+  remplir($('tcLignes'), false);
+  remplir($('tcColonnes'), true);
+  $('tcValeur').appendChild(new Option('Nombre de clients', ''));
+  D.dimensions.forEach(function (d) { if (d.numerique) $('tcValeur').appendChild(new Option('Moyenne : ' + (d.libelle.length > 45 ? d.libelle.slice(0, 42) + '…' : d.libelle), d.numerique)); });
+
+  // Réglages mémorisés par formulaire (confort, facultatif)
+  try {
+    var mem = JSON.parse(localStorage.getItem(etatCle) || 'null');
+    if (mem) ['tcLignes', 'tcColonnes', 'tcValeur', 'tcAffichage'].forEach(function (id) {
+      if (mem[id] !== undefined && Array.prototype.some.call($(id).options, function (o) { return o.value === mem[id]; })) $(id).value = mem[id];
+    });
+    if (mem && mem.sans) $('tcSansReponse').checked = true;
+  } catch (e) {}
+
+  function valeurs(ligne, cle) {
+    if (!cle) return ['Total'];
+    var v = ligne[cle];
+    return Array.isArray(v) ? v : [v];
+  }
+  function modalites(cle, vues) {
+    if (!cle) return ['Total'];
+    var montrer = $('tcSansReponse').checked;
+    return dims[cle].modalites.filter(function (m) { return vues[m] && (montrer || m !== SANS); });
+  }
+  function fmt(x, dec) { return x.toLocaleString('fr-FR', { maximumFractionDigits: dec, minimumFractionDigits: 0 }); }
+
+  var dernier = null;
+  function calculer() {
+    var cL = $('tcLignes').value, cC = $('tcColonnes').value, mesure = $('tcValeur').value, aff = $('tcAffichage').value;
+    try { localStorage.setItem(etatCle, JSON.stringify({ tcLignes: cL, tcColonnes: cC, tcValeur: mesure, tcAffichage: aff, sans: $('tcSansReponse').checked })); } catch (e) {}
+    $('tcAffichage').disabled = !!mesure;
+
+    // Agrégation : effectif (clients distincts) et somme de la mesure par cellule
+    var cell = {}, vuesL = {}, vuesC = {}, totL = {}, totC = {}, totalClients = 0, totalSomme = 0, totalNb = 0;
+    function ajouter(cible, cle, n, somme, nb) { var c = cible[cle] || (cible[cle] = { n: 0, s: 0, k: 0 }); c.n += n; c.s += somme; c.k += nb; }
+    D.lignes.forEach(function (ligne) {
+      var vl = valeurs(ligne, cL), vc = valeurs(ligne, cC);
+      var m = mesure ? ligne[mesure] : undefined, aM = typeof m === 'number';
+      if (!$('tcSansReponse').checked) {
+        vl = vl.filter(function (v) { return v !== SANS; }); vc = vc.filter(function (v) { return v !== SANS; });
+        if (!vl.length || !vc.length) return;
+      }
+      totalClients += 1; if (aM) { totalSomme += m; totalNb += 1; }
+      vl.forEach(function (a) {
+        vuesL[a] = 1; ajouter(totL, a, 1, aM ? m : 0, aM ? 1 : 0);
+        vc.forEach(function (b) { vuesC[b] = 1; ajouter(cell, a + '\u0000' + b, 1, aM ? m : 0, aM ? 1 : 0); });
+      });
+      vc.forEach(function (b) { ajouter(totC, b, 1, aM ? m : 0, aM ? 1 : 0); });
+    });
+    var lignes = modalites(cL, vuesL), colonnes = modalites(cC, vuesC);
+
+    function valeurCellule(c, rangL, rangC) {
+      if (!c) return null;
+      if (mesure) return c.k ? c.s / c.k : null;
+      if (aff === 'total') return totalClients ? 100 * c.n / totalClients : 0;
+      if (aff === 'ligne') return rangL && rangL.n ? 100 * c.n / rangL.n : 0;
+      if (aff === 'colonne') return rangC && rangC.n ? 100 * c.n / rangC.n : 0;
+      return c.n;
+    }
+    function texte(v, c) {
+      if (v === null) return '—';
+      if (mesure) return fmt(v, 2) + '<small>' + c.k + ' rép.</small>';
+      if (aff === 'n') return fmt(v, 0);
+      return fmt(v, 1) + ' %<small>' + c.n + '</small>';
+    }
+
+    // Carte de chaleur : une seule teinte (orange), intensité ∝ valeur
+    var max = 0;
+    lignes.forEach(function (a) { colonnes.forEach(function (b) { var v = valeurCellule(cell[a + '\u0000' + b], totL[a], totC[b]); if (v !== null && v > max) max = v; }); });
+    function fond(v) { return v === null || !max ? '' : 'background:rgba(232,89,28,' + (0.06 + 0.5 * v / max).toFixed(3) + ');'; }
+
+    var multi = !cC;
+    var h = '<thead><tr><th>' + echapper(dims[cL].libelle) + (cC ? ' × ' + echapper(dims[cC].libelle) : '') + '</th>';
+    if (cC) colonnes.forEach(function (b) { h += '<th>' + echapper(b) + '</th>'; });
+    h += '<th class="total">' + (cC ? 'Total' : (mesure ? 'Moyenne' : (aff === 'n' ? 'Clients' : '%'))) + '</th></tr></thead><tbody>';
+    var export_ = [[dims[cL].libelle].concat(cC ? colonnes : [], ['Total'])];
+    lignes.forEach(function (a) {
+      h += '<tr><th title="' + echapper(a) + '">' + echapper(a) + '</th>';
+      var ligneExport = [a];
+      if (cC) colonnes.forEach(function (b) {
+        var c = cell[a + '\u0000' + b], v = valeurCellule(c, totL[a], totC[b]);
+        h += '<td style="' + fond(v) + '">' + texte(v, c) + '</td>';
+        ligneExport.push(v === null ? '' : Math.round(v * 100) / 100);
+      });
+      var t = totL[a];
+      // Total d'une ligne : 100 % en « % par ligne » (si des colonnes existent), sinon part du total
+      var vt = mesure ? (t.k ? t.s / t.k : null) : aff === 'n' ? t.n : (aff === 'ligne' && cC) ? 100 : 100 * t.n / (totalClients || 1);
+      h += '<td class="total" style="' + (cC ? '' : fond(vt)) + '">' + texte(vt, t) + '</td></tr>';
+      ligneExport.push(vt === null ? '' : Math.round(vt * 100) / 100);
+      export_.push(ligneExport);
+    });
+    if (cC) {
+      h += '<tr class="total-ligne"><th>Total</th>';
+      var ligneExport = ['Total'];
+      colonnes.forEach(function (b) {
+        var t = totC[b];
+        var v = mesure ? (t.k ? t.s / t.k : null) : aff === 'n' ? t.n : aff === 'colonne' ? 100 : 100 * t.n / (totalClients || 1);
+        h += '<td>' + texte(v, t) + '</td>'; ligneExport.push(v === null ? '' : Math.round(v * 100) / 100);
+      });
+      var vg = mesure ? (totalNb ? totalSomme / totalNb : null) : (aff === 'n' ? totalClients : 100);
+      h += '<td class="total">' + texte(vg, { n: totalClients, k: totalNb }) + '</td></tr>';
+      ligneExport.push(vg === null ? '' : Math.round(vg * 100) / 100);
+      export_.push(ligneExport);
+    }
+    h += '</tbody>';
+    $('tcTable').innerHTML = lignes.length ? h : '<tbody><tr><td style="text-align:center;padding:30px;color:var(--text-secondary);">Aucune donnée pour ce croisement.</td></tr></tbody>';
+
+    var notes = [totalClients + ' client' + (totalClients > 1 ? 's' : '') + ' pris en compte.'];
+    var multiples = [cL, cC].filter(function (k) { return k && D.lignes.some(function (l) { return Array.isArray(l[k]) && l[k].length > 1; }); });
+    if (multiples.length) notes.push('Question à choix multiples : un client compte dans chaque réponse choisie, les totaux de lignes/colonnes peuvent dépasser le nombre de clients.');
+    if (D.tronque) notes.push('Limité aux 20 000 réponses les plus récentes.');
+    $('tcNote').textContent = notes.join(' ');
+    dernier = export_;
+  }
+  function echapper(t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  ['tcLignes', 'tcColonnes', 'tcValeur', 'tcAffichage', 'tcSansReponse'].forEach(function (id) { $(id).addEventListener('change', calculer); });
+  $('tcInverser').onclick = function () {
+    var l = $('tcLignes').value, c = $('tcColonnes').value;
+    if (!c) return;
+    $('tcLignes').value = c; $('tcColonnes').value = l; calculer();
+  };
+  $('tcExport').onclick = function () {
+    if (!dernier) return;
+    var csv = dernier.map(function (r) { return r.map(function (v) {
+      v = String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
+      return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+    }).join(';'); }).join('\n');
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'tableau-croise-formulaire-{{ formulaire.pk }}.csv';
+    a.click();
+  };
+  calculer();
+})();
+</script>
+{% endblock %}

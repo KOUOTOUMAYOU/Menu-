@@ -81,11 +81,22 @@ class PaysPaiement(models.Model):
         return self.pays_code
 
 
+SENS_ENCAISSEMENT = 'encaissement'
+SENS_RETRAIT = 'retrait'
+SENS_CHOICES = [
+    (SENS_ENCAISSEMENT, 'Encaissement (paiement des clients)'),
+    (SENS_RETRAIT, 'Retrait (versement aux restaurants et livreurs)'),
+]
+
+
 class RoutePaiement(models.Model):
     """« Dans ce pays (cette ville), cet opérateur passe par cet agrégateur,
     avec cette priorité ». Ville vide = tout le pays ; une règle de ville
-    remplace celles du pays pour cette ville."""
+    remplace celles du pays pour cette ville. Encaissements et retraits ont
+    leurs propres routes : un versement part du SOLDE détenu chez
+    l'agrégateur, qui n'est pas forcément celui qui encaisse."""
 
+    sens = models.CharField(max_length=12, choices=SENS_CHOICES, default=SENS_ENCAISSEMENT, db_index=True)
     pays_code = models.CharField(max_length=2)
     ville = models.CharField(max_length=100, blank=True)
     ville_normalisee = models.CharField(max_length=100, blank=True, editable=False, db_index=True)
@@ -101,8 +112,8 @@ class RoutePaiement(models.Model):
         ordering = ['pays_code', 'ville_normalisee', 'operateur__ordre', 'priorite']
         constraints = [
             models.UniqueConstraint(
-                fields=['pays_code', 'ville_normalisee', 'operateur', 'agregateur'],
-                name='route_paiement_unique',
+                fields=['sens', 'pays_code', 'ville_normalisee', 'operateur', 'agregateur'],
+                name='route_paiement_unique_par_sens',
             ),
         ]
         indexes = [models.Index(fields=['pays_code', 'ville_normalisee'])]
@@ -114,7 +125,8 @@ class RoutePaiement(models.Model):
 
     def __str__(self):
         lieu = f'{self.pays_code}/{self.ville}' if self.ville else self.pays_code
-        return f'{lieu} · {self.operateur} → {self.agregateur} (#{self.priorite})'
+        sens = ' [retrait]' if self.sens == SENS_RETRAIT else ''
+        return f'{lieu} · {self.operateur} → {self.agregateur} (#{self.priorite}){sens}'
 
 
 class TentativePaiement(models.Model):
@@ -133,10 +145,14 @@ class TentativePaiement(models.Model):
         ('commande', 'Commande'),
         ('groupe', 'Panier multi-restaurants'),
         ('reservation', 'Réservation'),
+        ('retrait_restaurant', 'Retrait restaurant'),
+        ('paiement_livreur', 'Paiement livreur'),
+        ('remboursement', 'Remboursement client'),
     ]
 
+    sens = models.CharField(max_length=12, choices=SENS_CHOICES, default=SENS_ENCAISSEMENT, db_index=True)
     reference = models.CharField(max_length=100, db_index=True)
-    objet = models.CharField(max_length=15, choices=OBJET_CHOICES)
+    objet = models.CharField(max_length=20, choices=OBJET_CHOICES)
     agregateur = models.CharField(max_length=20, db_index=True)
     operateur = models.CharField(max_length=30, blank=True)
     pays_code = models.CharField(max_length=2, blank=True)
@@ -146,6 +162,11 @@ class TentativePaiement(models.Model):
     flux = models.CharField(max_length=12, blank=True)  # redirection / push
     statut = models.CharField(max_length=20, choices=STATUT_CHOICES, default='en_attente', db_index=True)
     provider_reference = models.CharField(max_length=100, blank=True, db_index=True)
+    # Identifiant unique envoyé à l'agrégateur pour CETTE tentative (permet de
+    # retrouver un versement dont la réponse s'est perdue)
+    reference_externe = models.CharField(max_length=64, blank=True, db_index=True)
+    # Secret d'authentification du webhook de CETTE transaction (CinetPay)
+    jeton_notification = models.CharField(max_length=255, blank=True, editable=False)
     erreur = models.CharField(max_length=300, blank=True)
     duree_ms = models.PositiveIntegerField(default=0)
     bascule = models.BooleanField(default=False, help_text='Lancée en secours après l\'échec d\'un autre agrégateur')
@@ -217,3 +238,71 @@ class DestinataireAlerte(models.Model):
             and (not self.categories or categorie in self.categories)
             and ordre.get(niveau, 0) >= ordre.get(self.niveau_minimum, 1)
         )
+
+
+class RemboursementClient(models.Model):
+    """Remboursement d'un client par un admin (litige, différend, erreur).
+
+    PawaPay : vrai remboursement du dépôt (API /v2/refunds). Autres agrégateurs
+    (sans API de remboursement) : versement Mobile Money vers le client via
+    les routes « retrait ». Le coût est imputé au restaurant, à la plateforme
+    ou partagé ; la part du restaurant est déduite de son solde de retrait."""
+
+    OBJET_CHOICES = [('commande', 'Commande'), ('groupe', 'Panier multi-restaurants'), ('reservation', 'Réservation')]
+    MODE_CHOICES = [
+        ('api', 'Remboursement agrégateur'),       # PawaPay /v2/refunds
+        ('versement', 'Versement Mobile Money'),   # routes « retrait »
+        ('manuel', 'Versement manuel'),            # aucun agrégateur disponible
+    ]
+    STATUT_CHOICES = [
+        ('en_cours', 'En cours'),
+        ('rembourse', 'Remboursé'),
+        ('echoue', 'Échoué'),
+        ('a_traiter', 'À verser à la main'),
+    ]
+    IMPUTATION_CHOICES = [
+        ('plateforme', 'Plateforme'),
+        ('restaurant', 'Restaurant'),
+        ('partage', 'Partagé'),
+    ]
+    STATUTS_ACTIFS = ('en_cours', 'rembourse', 'a_traiter')  # comptent dans le montant déjà remboursé
+
+    # Paiement d'origine
+    objet = models.CharField(max_length=12, choices=OBJET_CHOICES)
+    reference_paiement = models.CharField(max_length=100, db_index=True)
+    agregateur_paiement = models.CharField(max_length=20, blank=True)
+    montant_paye = models.DecimalField(max_digits=12, decimal_places=0)
+    client = models.ForeignKey('core.User', on_delete=models.SET_NULL, null=True, blank=True,
+                               related_name='remboursements_recus')
+    # Remboursement
+    montant = models.DecimalField(max_digits=12, decimal_places=0)
+    devise = models.CharField(max_length=3, default='XAF')
+    telephone = models.CharField(max_length=30, blank=True)
+    operateur = models.CharField(max_length=30, blank=True)
+    motif = models.TextField()
+    imputation = models.CharField(max_length=12, choices=IMPUTATION_CHOICES, default='plateforme')
+    restaurant = models.ForeignKey('core.RestaurantProfile', on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='remboursements_imputes')
+    part_restaurant = models.DecimalField(max_digits=12, decimal_places=0, default=0)
+    # Exécution
+    mode = models.CharField(max_length=10, choices=MODE_CHOICES, default='versement')
+    statut = models.CharField(max_length=12, choices=STATUT_CHOICES, default='en_cours', db_index=True)
+    agregateur = models.CharField(max_length=20, blank=True)
+    provider_reference = models.CharField(max_length=100, blank=True)
+    message = models.CharField(max_length=300, blank=True)
+    reference_manuelle = models.CharField(max_length=100, blank=True, help_text='Référence de l’opération faite à la main')
+    cree_par = models.ForeignKey('core.User', on_delete=models.SET_NULL, null=True, related_name='remboursements_crees')
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Remboursement client'
+        verbose_name_plural = 'Remboursements clients'
+        ordering = ['-created_at']
+
+    @property
+    def reference(self):
+        return f'REMB-{self.pk}'
+
+    def __str__(self):
+        return f'{self.reference} — {self.montant} {self.devise} ({self.get_statut_display()})'

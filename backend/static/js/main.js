@@ -108,7 +108,11 @@ function initSidebar() {
   // Active nav item highlight
   const currentPath = window.location.pathname;
   document.querySelectorAll('.nav-item').forEach(item => {
-    if (item.getAttribute('href') && currentPath.startsWith(item.getAttribute('href'))) {
+    const href = item.getAttribute('href');
+    // La racine de l'admin (« /admin-panel/ », le Dashboard) préfixe toutes les
+    // URL : elle ne doit s'allumer que sur elle-même, pas sur chaque page.
+    const estRacine = href && /^\/[^/]+\/$/.test(href);
+    if (href && (currentPath === href || (!estRacine && currentPath.startsWith(href)))) {
       item.classList.add('active');
     }
   });

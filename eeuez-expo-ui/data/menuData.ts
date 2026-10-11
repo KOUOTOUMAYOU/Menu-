@@ -104,6 +104,8 @@ export interface Dish {
   images: string[];
   myRating: number | null;
   ratingCount: number;
+  /** Moments de repas (petit-déjeuner, dîner…) — bannières horaires. */
+  momentIds: number[];
   /** Renseignés par le moteur de recommandation (si position connue) */
   distanceKm?: number | null;
   etaMin?: number | null;
@@ -270,6 +272,7 @@ export function mapPlat(d: PlatDTO): Dish {
     images: (d.images ?? []).map(u => absMedia(u)).filter((u): u is string => !!u),
     myRating: d.ma_note ?? null,
     ratingCount: d.nombre_notes ?? 0,
+    momentIds: d.moments ?? [],
   };
 }
 

@@ -5,6 +5,7 @@ double paiement, confirmation des commandes) reste celle, éprouvée, de
 core/api_views.py : ce module l'aiguille simplement selon la référence.
 """
 import logging
+from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
@@ -69,6 +70,31 @@ def paiement_annulable(agregateur_code, provider_reference):
         "sur votre téléphone, la commande sera confirmée automatiquement ; sinon "
         "réessayez d'annuler dans quelques minutes."
     )
+
+
+INTERVALLE_VERIF_DIRECTE = 10  # secondes, par référence
+FENETRE_VERIF_DIRECTE = timedelta(hours=2)
+
+
+def verifier_en_direct(reference):
+    """Appelée quand l'app interroge une commande dont le paiement est en
+    attente : on redemande le statut à l'agrégateur sans attendre son webhook
+    (retardé, perdu, ou envoyé à un autre serveur). Bornée à un appel toutes
+    les 10 s par référence, quel que soit le nombre d'écrans qui interrogent."""
+    from django.core.cache import cache
+    from core.models import TentativePaiement
+    if not reference or not cache.add(f'paiement:verif-directe:{reference}', 1, INTERVALLE_VERIF_DIRECTE):
+        return None
+    tentative = (TentativePaiement.objects
+                 .filter(reference=reference, statut='en_attente', created_at__gte=timezone.now() - FENETRE_VERIF_DIRECTE)
+                 .exclude(provider_reference='').first())
+    if not tentative:
+        return None
+    try:
+        return verifier_tentative(tentative)
+    except Exception:
+        logger.exception('Paiement : vérification directe impossible (%s)', reference)
+        return None
 
 
 def verifier_tentative(tentative):

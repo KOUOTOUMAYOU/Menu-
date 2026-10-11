@@ -1,6 +1,6 @@
 {# Corps du formulaire de plat + aperçu en direct, partagé par l'espace
    restaurant (resto/plat_form.html) et l'espace admin (admin_panel/dishes/form.html).
-   Contexte requis : plat, resto, categories, types_plat, groupes, inclus,
+   Contexte requis : plat, resto, categories, types_plat, moments, moments_coches, groupes, inclus,
    url_retour ; optionnel : mode_admin. #}
 <div class="edition-plat">
 <form method="post" enctype="multipart/form-data" id="formPlat" class="glass-card anim-fade-up" style="padding:28px;min-width:0;">
@@ -48,6 +48,23 @@
         Votre plat apparaîtra dans cette catégorie sur l'accueil de l'application.
       </div>
     </div>
+    {% if moments %}
+    <div class="form-group" style="grid-column:1 / -1;">
+      <label class="form-label">Servi au moment de… (plusieurs choix possibles)</label>
+      <div class="cat-choix">
+        {% for m in moments %}
+        <label class="cat-opt">
+          <input type="checkbox" name="moments" value="{{ m.pk }}" {% if m.pk in moments_coches %}checked{% endif %}>
+          <span class="cat-ic"><i data-lucide="{{ m.icone|default:'clock' }}"></i></span>
+          <span class="cat-nm">{{ m.nom }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <div style="font-size:0.75rem;color:var(--text-muted);margin-top:6px;">
+        Le plat sera mis en avant sur l'accueil aux heures de ces moments (ex. Petit-déjeuner le matin).
+      </div>
+    </div>
+    {% endif %}
     <style>
       .cat-choix { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px; }
       .cat-opt { display:flex; flex-direction:column; align-items:center; gap:6px; padding:12px 6px; border-radius:14px;

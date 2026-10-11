@@ -8,6 +8,7 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Avg, Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -30,10 +31,14 @@ def _journal(request, action, objet, description):
     )
 
 
+def _sens(valeur):
+    return 'retrait' if valeur == 'retrait' else 'encaissement'
+
+
 def _sante(depuis):
-    """Statistiques par agrégateur sur la période (une seule requête)."""
+    """Statistiques d'encaissement par agrégateur sur la période (une seule requête)."""
     lignes = (
-        TentativePaiement.objects.filter(created_at__gte=depuis)
+        TentativePaiement.objects.filter(created_at__gte=depuis, sens='encaissement')
         .values('agregateur')
         .annotate(
             total=Count('id'),
@@ -47,10 +52,23 @@ def _sante(depuis):
     return {l['agregateur']: l for l in lignes}
 
 
+def _sante_versements(depuis):
+    lignes = (
+        TentativePaiement.objects.filter(created_at__gte=depuis, sens='retrait')
+        .values('agregateur')
+        .annotate(total=Count('id'), verses=Count('id', filter=Q(statut='complete')),
+                  en_attente=Count('id', filter=Q(statut='en_attente')),
+                  echecs=Count('id', filter=Q(statut__in=['echec_lancement', 'echouee'])))
+    )
+    return {l['agregateur']: l for l in lignes}
+
+
 @admin_required
 def paiements_index(request):
     depuis = timezone.now() - timedelta(hours=24)
     sante = _sante(depuis)
+    sante_versements = _sante_versements(depuis)
+    sens = _sens(request.GET.get('sens'))
     agregateurs = []
     for a in Agregateur.objects.all():
         ad = ADAPTATEURS.get(a.code)
@@ -63,16 +81,20 @@ def paiements_index(request):
         agregateurs.append({
             'obj': a, 'ad': ad, 'utilisable': ok, 'raison': raison,
             'disjoncteur': disjoncteur.est_ouvert(a.code),
-            'variables': [(v, bool(getattr(settings, v, ''))) for v in ad.variables_env] if ad else [],
+            'variables': ad.etat_cles() if ad else [],
+            'environnement': ad.environnement() if ad and ad.implemente else '',
             'total': total, 'taux_lancement': round(100 * lances / total) if total else None,
             'payes': stats.get('payes', 0), 'echoues': stats.get('echoues', 0),
             'bascules': stats.get('bascules', 0), 'duree': int(stats['duree']) if stats.get('duree') else None,
             'derniere_erreur': derniere_erreur,
-            'nb_routes': a.routes.filter(actif=True).count(),
+            'nb_routes': a.routes.filter(actif=True, sens='encaissement').count(),
+            'nb_routes_retrait': a.routes.filter(actif=True, sens='retrait').count(),
+            'sait_verser': bool(ad and ad.implemente and ad.retraits),
+            'versements': sante_versements.get(a.code, {}),
         })
 
     # Routes regroupées par pays → ville → opérateur (chaîne principale → secours)
-    routes = RoutePaiement.objects.select_related('operateur', 'agregateur').order_by('pays_code', 'ville_normalisee', 'operateur__ordre', 'priorite')
+    routes = RoutePaiement.objects.filter(sens=sens).select_related('operateur', 'agregateur').order_by('pays_code', 'ville_normalisee', 'operateur__ordre', 'priorite')
     pays_actifs = {p.pays_code: p for p in PaysPaiement.objects.all()}
     blocs = {}
     for r in routes:
@@ -95,6 +117,8 @@ def paiements_index(request):
         'pays_ouverts': [(c, PAYS_NOMS.get(c, c), drapeau(c)) for c in sorted(pays_actifs)],
         'agregateurs_choix': Agregateur.objects.all(),
         'alertes_non_lues': AlerteAdmin.objects.filter(lue=False, categorie='paiement').count(),
+        'sens': sens,
+        'nb_routes_par_sens': dict(RoutePaiement.objects.values_list('sens').annotate(n=Count('id'))),
         'active_page': 'paiements',
     })
 
@@ -122,6 +146,12 @@ def agregateur_action(request, code):
         a.note_maintenance = ''
         a.save()
         messages.success(request, f'{a} de retour en service.')
+    elif action == 'tester':
+        ad = ADAPTATEURS.get(a.code)
+        for pays, ok, message in (ad.tester_connexion() if ad else []):
+            texte = f'{a} {pays} : {message}'.replace('  ', ' ')
+            (messages.success if ok else messages.error)(request, texte)
+        return redirect('core:paiements')  # simple lecture : pas d'entrée au journal d'audit
     elif action == 'reinitialiser_disjoncteur':
         disjoncteur.reinitialiser(a.code)
         messages.success(request, f'Disjoncteur de {a} réinitialisé.')
@@ -141,14 +171,18 @@ def bascule_crise(request):
     agregateur = get_object_or_404(Agregateur, code=request.POST.get('agregateur'))
     op_code = request.POST.get('operateur') or ''
     ville = (request.POST.get('ville') or '').strip()
+    sens = _sens(request.POST.get('sens'))
     operateurs = Operateur.objects.filter(actif=True)
     if op_code:
         operateurs = operateurs.filter(code=op_code)
     ad = ADAPTATEURS.get(agregateur.code)
     ok, raison = routeur.utilisable(agregateur.code)
+    if ok and sens == 'retrait' and not (ad and ad.retraits_possibles(pays_code)):
+        ok, raison = False, 'ne sait pas verser dans ce pays ou clés manquantes'
+    retour = redirect(f"{reverse('core:paiements')}?sens={sens}")
     if not ok:
         messages.error(request, f'{agregateur} n\'est pas utilisable ({raison}) : bascule annulée.')
-        return redirect('core:paiements')
+        return retour
 
     modifies = []
     with transaction.atomic():
@@ -156,7 +190,7 @@ def bascule_crise(request):
             if ad and not ad.couvre(pays_code, op.code):
                 continue
             routes = list(RoutePaiement.objects.select_for_update().filter(
-                pays_code=pays_code, ville_normalisee=normaliser_ville(ville), operateur=op))
+                sens=sens, pays_code=pays_code, ville_normalisee=normaliser_ville(ville), operateur=op))
             cible = next((r for r in routes if r.agregateur_id == agregateur.pk), None)
             for r in routes:
                 if r is not cible:
@@ -166,22 +200,26 @@ def bascule_crise(request):
                 cible.priorite, cible.actif = 1, True
                 cible.save()
             else:
-                RoutePaiement.objects.create(pays_code=pays_code, ville=ville, operateur=op, agregateur=agregateur, priorite=1)
+                RoutePaiement.objects.create(sens=sens, pays_code=pays_code, ville=ville, operateur=op,
+                                             agregateur=agregateur, priorite=1)
             modifies.append(op.nom)
     if not modifies:
         messages.error(request, f'{agregateur} ne couvre aucun de ces opérateurs dans ce pays.')
-        return redirect('core:paiements')
+        return retour
     _journal(request, 'PAIEMENT_BASCULE_CRISE', agregateur,
-             {'pays': pays_code, 'ville': ville, 'operateurs': modifies, 'agregateur': agregateur.code})
-    messages.success(request, f'Bascule effectuée : {", ".join(modifies)} → {agregateur} en priorité ({pays_code}{" · " + ville if ville else ""}).')
-    return redirect('core:paiements')
+             {'sens': sens, 'pays': pays_code, 'ville': ville, 'operateurs': modifies, 'agregateur': agregateur.code})
+    libelle = 'Retraits' if sens == 'retrait' else 'Encaissements'
+    messages.success(request, f'{libelle} — bascule effectuée : {", ".join(modifies)} → {agregateur} en priorité ({pays_code}{" · " + ville if ville else ""}).')
+    return retour
 
 
 # ─── Routes ──────────────────────────────────────────────────
 @admin_required
 def route_form(request, pk=None):
     route = get_object_or_404(RoutePaiement, pk=pk) if pk else None
+    sens = route.sens if route else _sens(request.POST.get('sens') or request.GET.get('sens'))
     if request.method == 'POST':
+        sens = _sens(request.POST.get('sens'))
         pays_code = (request.POST.get('pays_code') or '').upper()
         operateur = Operateur.objects.filter(pk=request.POST.get('operateur')).first()
         agregateur = Agregateur.objects.filter(pk=request.POST.get('agregateur')).first()
@@ -192,21 +230,23 @@ def route_form(request, pk=None):
         ville = (request.POST.get('ville') or '').strip()
         if pays_code not in PAYS_NOMS or not operateur or not agregateur:
             messages.error(request, 'Pays, opérateur et agrégateur sont obligatoires.')
-        elif RoutePaiement.objects.filter(pays_code=pays_code, ville_normalisee=normaliser_ville(ville),
+        elif RoutePaiement.objects.filter(sens=sens, pays_code=pays_code, ville_normalisee=normaliser_ville(ville),
                                           operateur=operateur, agregateur=agregateur).exclude(pk=pk).exists():
             messages.error(request, 'Cette route existe déjà — modifiez sa priorité.')
         else:
             route = route or RoutePaiement()
             route.pays_code, route.ville, route.operateur, route.agregateur = pays_code, ville, operateur, agregateur
-            route.priorite, route.actif = priorite, request.POST.get('actif') == 'on'
+            route.priorite, route.actif, route.sens = priorite, request.POST.get('actif') == 'on', sens
             route.save()
             PaysPaiement.objects.get_or_create(pays_code=pays_code)
             _journal(request, 'PAIEMENT_ROUTE_EDIT' if pk else 'PAIEMENT_ROUTE_CREATE', route, {'route': str(route)})
             ad = ADAPTATEURS.get(agregateur.code)
             if ad and not ad.couvre(pays_code, operateur.code):
                 messages.warning(request, f'Attention : {agregateur} ne semble pas couvrir {operateur} dans ce pays — vérifiez sa documentation.')
+            if sens == 'retrait' and ad and not ad.retraits:
+                messages.warning(request, f'Attention : {agregateur} ne sait pas (encore) verser — cette route sera ignorée.')
             messages.success(request, f'Route enregistrée : {route}.')
-            return redirect('core:paiements')
+            return redirect(f"{reverse('core:paiements')}?sens={sens}")
 
     couverture = {code: {p: sorted(ops) for p, ops in ad.couverture.items()} for code, ad in ADAPTATEURS.items()}
     return render(request, 'admin_panel/paiements/route_form.html', {
@@ -216,6 +256,8 @@ def route_form(request, pk=None):
         'agregateurs': Agregateur.objects.all(),
         'couverture': couverture,
         'pays_initial': (route.pays_code if route else request.GET.get('pays', 'CM')),
+        'sens': sens,
+        'sait_verser': [code for code, ad in ADAPTATEURS.items() if ad.implemente and ad.retraits],
         'ville_initiale': (route.ville if route else request.GET.get('ville', '')),
         'active_page': 'paiements',
     })
@@ -225,11 +267,11 @@ def route_form(request, pk=None):
 @require_POST
 def route_delete(request, pk):
     route = get_object_or_404(RoutePaiement, pk=pk)
-    description = str(route)
+    description, sens = str(route), route.sens
     route.delete()
     _journal(request, 'PAIEMENT_ROUTE_DELETE', None, {'route': description})
     messages.success(request, f'Route supprimée : {description}.')
-    return redirect('core:paiements')
+    return redirect(f"{reverse('core:paiements')}?sens={sens}")
 
 
 @admin_required
@@ -239,7 +281,7 @@ def route_toggle(request, pk):
     route.actif = not route.actif
     route.save()
     messages.success(request, f'Route {"activée" if route.actif else "désactivée"} : {route}.')
-    return redirect('core:paiements')
+    return redirect(f"{reverse('core:paiements')}?sens={route.sens}")
 
 
 # ─── Opérateurs & pays ───────────────────────────────────────
@@ -295,7 +337,9 @@ def referentiels(request):
 @admin_required
 def journal(request):
     qs = TentativePaiement.objects.all()
-    f = {k: request.GET.get(k, '') for k in ('agregateur', 'statut', 'pays', 'q')}
+    f = {k: request.GET.get(k, '') for k in ('agregateur', 'statut', 'pays', 'q', 'sens')}
+    if f['sens'] in ('encaissement', 'retrait'):
+        qs = qs.filter(sens=f['sens'])
     if f['agregateur']:
         qs = qs.filter(agregateur=f['agregateur'])
     if f['statut']:

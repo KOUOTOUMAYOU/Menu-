@@ -4,6 +4,8 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from . import api_views
 from . import client_views
 from . import reservation_views
+from . import collecte_views
+from . import moments_views
 from .views import publication_views
 
 router = DefaultRouter()
@@ -60,6 +62,13 @@ urlpatterns = [
     path('client/categories', client_views.categories_list, name='api-client-categories'),
     path('client/bannieres', client_views.bannieres_list, name='api-client-bannieres'),
     path('client/bannieres/version', client_views.bannieres_version, name='api-client-bannieres-version'),
+    # Bannières horaires animées (moments de repas)
+    path('client/bannieres-moments', moments_views.bannieres_moments, name='api-client-bannieres-moments'),
+    path('client/bannieres-moments/<int:pk>/stat', moments_views.banniere_moment_stat, name='api-client-banniere-moment-stat'),
+    # Formulaires de collecte (popup enquête à l'ouverture de l'app)
+    path('client/formulaires/a-afficher', collecte_views.formulaire_a_afficher_view, name='api-client-formulaire-a-afficher'),
+    path('client/formulaires/<int:pk>/repondre', collecte_views.formulaire_repondre, name='api-client-formulaire-repondre'),
+    path('client/formulaires/<int:pk>/fermer', collecte_views.formulaire_fermer, name='api-client-formulaire-fermer'),
     path('client/recommandations', client_views.recommandations, name='api-client-recommandations'),
     path('client/tendances', client_views.tendances, name='api-client-tendances'),
     path('client/plats/<int:id>/noter', client_views.noter_plat, name='api-client-noter-plat'),

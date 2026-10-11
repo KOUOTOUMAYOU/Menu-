@@ -1,0 +1,536 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}{% if formulaire %}Modifier{% else %}Nouveau{% endif %} formulaire — Menu Admin{% endblock %}
+{% block topbar_title %}{% if formulaire %}Modifier le formulaire{% else %}Nouveau formulaire{% endif %}{% endblock %}
+
+{% block extra_css %}
+<style>
+  .fe-grille { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:24px; align-items:start; }
+  @media (max-width: 1200px) { .fe-grille { grid-template-columns:1fr; } .fe-apercu { display:none; } }
+  .fe-apercu { position:sticky; top:calc(var(--topbar-height, 64px) + 16px); }
+  .hint { color:var(--text-secondary); font-size:0.78rem; margin:-4px 0 12px; }
+  .fe-ligne { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width: 700px) { .fe-ligne { grid-template-columns:1fr; } }
+  .fe-switch { display:flex; align-items:center; gap:8px; cursor:pointer; font-size:.86rem; color:var(--text-primary); }
+  .fe-alerte { padding:12px 14px; border-radius:12px; background:var(--accent-amber-dim); color:var(--text-primary); font-size:.82rem; border:1px solid rgba(245,166,35,.35); margin-bottom:16px; }
+
+  /* ── Questions ── */
+  .fq { border:1px solid var(--border); border-radius:16px; background:var(--bg-card); margin-bottom:14px; transition:border-color .2s, box-shadow .2s; animation:fqIn .3s ease both; }
+  @keyframes fqIn { from { opacity:0; transform:translateY(8px); } }
+  .fq.active { border-color:rgba(242,106,27,.55); box-shadow:0 0 0 4px rgba(242,106,27,.08); }
+  .fq-tete { display:flex; align-items:center; gap:10px; padding:12px 14px; border-bottom:1px solid var(--border); }
+  .fq-num { width:28px; height:28px; border-radius:9px; background:var(--accent-orange-dim); color:var(--accent-orange); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:.8rem; flex-shrink:0; }
+  .fq-tete select { max-width:230px; }
+  .fq-tete .outils { margin-left:auto; display:flex; gap:4px; }
+  .fq-btn { width:30px; height:30px; border-radius:8px; border:1px solid var(--border); background:transparent; color:var(--text-secondary); cursor:pointer; display:inline-flex; align-items:center; justify-content:center; font-size:.85rem; }
+  .fq-btn:hover:not(:disabled) { color:var(--text-primary); border-color:var(--border-hover); }
+  .fq-btn:disabled { opacity:.3; cursor:default; }
+  .fq-btn.danger:hover { color:var(--accent-red); border-color:var(--accent-red); }
+  .fq-corps { padding:14px; display:flex; flex-direction:column; gap:12px; }
+  .fq-visuel { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .seg { display:inline-flex; border:1px solid var(--border); border-radius:999px; padding:3px; gap:2px; }
+  .seg button { padding:5px 12px; border-radius:999px; cursor:pointer; font-size:.76rem; color:var(--text-secondary); background:none; border:none; }
+  .seg button.on { background:#f26a1b; color:#fff; }
+  .vis-apercu { width:40px; height:40px; border-radius:11px; border:1px dashed var(--border-hover); display:flex; align-items:center; justify-content:center; color:#f7a03b; overflow:hidden; flex-shrink:0; background:var(--bg-tertiary); cursor:pointer; }
+  .vis-apercu img { width:100%; height:100%; object-fit:cover; }
+  .vis-apercu svg { width:22px; height:22px; }
+  .vis-apercu.petit { width:32px; height:32px; border-radius:9px; }
+  .vis-apercu.petit svg { width:17px; height:17px; }
+  .fichier-cache { display:none; }
+  .fo-liste { display:flex; flex-direction:column; gap:8px; }
+  .fo { display:flex; align-items:center; gap:8px; }
+  .fo .input-field { flex:1; }
+  .fo .seg button { padding:4px 9px; font-size:.7rem; }
+  .fo-ajout { align-self:flex-start; }
+  .fq-options-titre { font-size:.74rem; text-transform:uppercase; letter-spacing:.05em; color:var(--text-secondary); font-weight:700; }
+  .fq-pied { display:flex; gap:16px; align-items:center; flex-wrap:wrap; padding-top:4px; }
+  .fq-reponses { font-size:.72rem; color:var(--accent-amber); margin-left:auto; }
+  .ajout-types { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
+  .ajout-type { display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:12px; border:1px dashed var(--border-hover); background:transparent; color:var(--text-primary); cursor:pointer; font-size:.8rem; text-align:left; transition:all .15s; }
+  .ajout-type:hover { border-color:#f26a1b; background:rgba(242,106,27,.08); }
+  .ajout-type svg { width:18px; height:18px; color:#f7a03b; flex-shrink:0; }
+
+  /* ── Sélecteur d'icônes ── */
+  .ic-modal { position:fixed; inset:0; z-index:300; background:rgba(0,0,0,.55); backdrop-filter:blur(4px); display:none; align-items:center; justify-content:center; padding:20px; }
+  .ic-modal.ouvert { display:flex; }
+  .ic-boite { width:100%; max-width:560px; padding:22px; animation:icIn .25s cubic-bezier(.2,1.2,.4,1); }
+  @keyframes icIn { from { transform:scale(.94); opacity:0; } }
+  .icon-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(76px,1fr)); gap:8px; max-height:52vh; overflow-y:auto; padding:2px; margin-top:12px; }
+  .icon-opt { display:flex; flex-direction:column; align-items:center; gap:5px; padding:10px 4px; border-radius:12px; border:1px solid var(--border); cursor:pointer; color:var(--text-secondary); font-size:.66rem; text-align:center; background:none; transition:all .15s; }
+  .icon-opt:hover { border-color:rgba(242,106,27,.5); color:var(--text-primary); }
+  .icon-opt.on { background:rgba(242,106,27,.16); border-color:#f26a1b; color:#f7a03b; }
+  .icon-opt svg { width:22px; height:22px; }
+
+  /* ── Aperçu téléphone (rendu proche du popup mobile) ── */
+  .ap-titre { display:flex; align-items:center; gap:8px; font-size:.82rem; font-weight:700; color:var(--text-secondary); margin-bottom:10px; }
+  .ap-titre i { width:8px; height:8px; border-radius:50%; background:var(--accent-green); animation:apPing 1.6s infinite; }
+  @keyframes apPing { 0% { box-shadow:0 0 0 0 rgba(56,161,105,.6); } 100% { box-shadow:0 0 0 8px rgba(56,161,105,0); } }
+  .ap-tel { border-radius:40px; padding:10px; background:linear-gradient(145deg,#2a2f2c,#0d100e); box-shadow:0 26px 60px rgba(0,0,0,.35); }
+  .ap-ecran { border-radius:32px; overflow:hidden; background:#080c09 radial-gradient(circle at 30% 10%, rgba(31,138,76,.25), transparent 60%); height:600px; position:relative; display:flex; align-items:flex-end; }
+  .ap-voile { position:absolute; inset:0; background:rgba(0,0,0,.45); }
+  .ap-popup { position:relative; width:100%; background:#101712; border-radius:28px 28px 0 0; padding:16px 18px 22px; color:#f4f1ec; border-top:1px solid rgba(255,255,255,.08); max-height:88%; overflow:hidden; display:flex; flex-direction:column; }
+  .ap-poignee { width:38px; height:4px; border-radius:2px; background:rgba(255,255,255,.18); margin:0 auto 12px; }
+  .ap-haut { display:flex; align-items:center; gap:8px; font-size:.68rem; color:rgba(244,241,236,.55); }
+  .ap-x { margin-left:auto; width:26px; height:26px; border-radius:50%; background:rgba(255,255,255,.08); display:flex; align-items:center; justify-content:center; font-size:.8rem; }
+  .ap-prog { height:4px; border-radius:2px; background:rgba(255,255,255,.08); margin:10px 0 16px; overflow:hidden; }
+  .ap-prog i { display:block; height:100%; background:linear-gradient(90deg,#f7891b,#f2611b); border-radius:2px; transition:width .3s; }
+  .ap-q-visuel { width:56px; height:56px; border-radius:16px; background:rgba(242,106,27,.14); color:#f7a03b; display:flex; align-items:center; justify-content:center; overflow:hidden; margin-bottom:12px; }
+  .ap-q-visuel.image { width:100%; height:120px; border-radius:16px; }
+  .ap-q-visuel img { width:100%; height:100%; object-fit:cover; }
+  .ap-q-visuel svg { width:28px; height:28px; }
+  .ap-q { font-size:1.02rem; font-weight:800; line-height:1.3; }
+  .ap-aide { font-size:.72rem; color:rgba(244,241,236,.55); margin-top:4px; }
+  .ap-champ { margin-top:14px; overflow:hidden; display:flex; flex-direction:column; gap:7px; }
+  .ap-opt { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:14px; border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.04); font-size:.78rem; font-weight:600; }
+  .ap-opt .ic { width:26px; height:26px; border-radius:8px; overflow:hidden; display:flex; align-items:center; justify-content:center; color:#f7a03b; background:rgba(242,106,27,.12); flex-shrink:0; }
+  .ap-opt .ic img { width:100%; height:100%; object-fit:cover; }
+  .ap-opt .ic svg { width:15px; height:15px; }
+  .ap-opt .coche { margin-left:auto; width:16px; height:16px; border-radius:50%; border:2px solid rgba(255,255,255,.25); }
+  .ap-opt .coche.carre { border-radius:5px; }
+  .ap-opt.sel { border-color:#f26a1b; background:rgba(242,106,27,.12); }
+  .ap-opt.sel .coche { border-color:#f26a1b; background:#f26a1b; }
+  .ap-grille { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .ap-carte { border-radius:14px; overflow:hidden; border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.04); font-size:.7rem; font-weight:700; }
+  .ap-carte .img { height:64px; background:#1a221c center/cover; }
+  .ap-carte div:last-child { padding:6px 8px; }
+  .ap-input { padding:11px 12px; border-radius:12px; border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.04); font-size:.76rem; color:rgba(244,241,236,.4); }
+  .ap-etoiles { display:flex; gap:6px; font-size:1.6rem; color:rgba(255,255,255,.18); justify-content:center; }
+  .ap-etoiles span:nth-child(-n+4) { color:#f7b500; }
+  .ap-echelle { display:grid; grid-template-columns:repeat(11,1fr); gap:3px; }
+  .ap-echelle span { text-align:center; padding:7px 0; border-radius:7px; background:rgba(255,255,255,.06); font-size:.62rem; font-weight:700; }
+  .ap-echelle span:nth-child(9) { background:#f26a1b; }
+  .ap-ouinon { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .ap-ouinon span { text-align:center; padding:14px; border-radius:14px; border:1px solid rgba(255,255,255,.1); font-weight:800; font-size:.86rem; }
+  .ap-ouinon span:first-child { border-color:#1f8a4c; background:rgba(31,138,76,.18); }
+  .ap-pied { display:flex; gap:8px; margin-top:16px; }
+  .ap-pied span { flex:1; text-align:center; padding:11px; border-radius:999px; font-size:.78rem; font-weight:800; }
+  .ap-pied .prec { border:1px solid rgba(255,255,255,.12); color:rgba(244,241,236,.7); flex:.6; }
+  .ap-pied .suiv { background:linear-gradient(180deg,#f7891b,#f2611b); color:#fff; }
+  .ap-nav { display:flex; justify-content:center; gap:8px; margin-top:12px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="breadcrumb anim-fade-up">
+  <a href="{% url 'core:formulaire_list' %}">Collecte de données</a>
+  <span class="breadcrumb-sep">›</span>
+  <span class="breadcrumb-current">{% if formulaire %}Modifier{% else %}Nouveau{% endif %}</span>
+</div>
+<div class="page-header anim-fade-up">
+  <h1 class="page-title">{% if formulaire %}Modifier « {{ formulaire.titre }} »{% else %}Nouveau formulaire{% endif %}</h1>
+  {% if formulaire %}<a href="{% url 'core:formulaire_analytique' formulaire.pk %}" class="btn btn-secondary" style="margin-left:auto;">📊 Analytique</a>{% endif %}
+</div>
+
+<div class="fe-grille">
+<form method="post" enctype="multipart/form-data" id="feForm" style="min-width:0;">
+  {% csrf_token %}
+  <input type="hidden" name="structure" id="structure">
+
+  <div class="glass-card" style="padding:28px;">
+    <div class="section-title">1 · Présentation</div>
+    <div class="form-group">
+      <label class="form-label">Titre *</label>
+      <input type="text" name="titre" id="titre" class="input-field" maxlength="150" required
+             value="{{ formulaire.titre|default:'' }}" placeholder="Ex : Vos habitudes de repas">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Message d'introduction (optionnel)</label>
+      <textarea name="description" id="description" class="input-field" rows="2" maxlength="1000"
+                placeholder="Ex : 3 questions rapides pour mieux vous servir 🙏">{{ formulaire.description|default:'' }}</textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Image d'en-tête (optionnel)</label>
+      {% if formulaire.image_entete %}
+        <img src="{{ formulaire.image_entete.url }}" style="width:100%;max-height:140px;object-fit:cover;border-radius:12px;border:1px solid var(--border);margin-bottom:8px;">
+        <label class="fe-switch" style="margin-bottom:8px;"><input type="checkbox" name="retirer_entete"> Retirer l'image actuelle</label>
+      {% endif %}
+      <input type="file" name="image_entete" id="image_entete" accept="image/*" class="input-field" style="padding:8px;">
+    </div>
+    <label class="fe-switch"><input type="checkbox" name="is_active" id="is_active" {% if formulaire.is_active %}checked{% endif %}> Diffuser ce formulaire dans l'app</label>
+  </div>
+
+  <div class="glass-card" style="padding:28px;margin-top:20px;">
+    <div class="section-title">2 · Questions</div>
+    {% if nb_reponses %}
+    <div class="fe-alerte">⚠️ Ce formulaire a déjà <strong>{{ nb_reponses }} réponse{{ nb_reponses|pluralize }}</strong>. Supprimer une question ou une réponse proposée efface aussi les réponses des clients qui s'y rapportent.</div>
+    {% endif %}
+    <p class="hint" style="margin-top:-6px;">Le client voit une question par écran. Ajoutez une icône ou une image à la question et aux réponses proposées pour la rendre plus parlante.</p>
+    <div id="questions"></div>
+
+    <div class="fq-options-titre" style="margin:18px 0 10px;">+ Ajouter une question</div>
+    <div class="ajout-types" id="ajout-types"></div>
+  </div>
+
+  <div class="glass-card" style="padding:28px;margin-top:20px;">
+    <div class="section-title">3 · Diffusion</div>
+    <div class="fe-ligne">
+      <div class="form-group">
+        <label class="form-label">Début (optionnel)</label>
+        <input type="datetime-local" name="date_debut" class="input-field" value="{{ formulaire.date_debut|date:'Y-m-d\TH:i' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Fin (optionnel)</label>
+        <input type="datetime-local" name="date_fin" class="input-field" value="{{ formulaire.date_fin|date:'Y-m-d\TH:i' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Plafond de réponses complètes</label>
+        <input type="number" name="plafond_reponses" class="input-field" min="1" placeholder="Illimité" value="{{ formulaire.plafond_reponses|default:'' }}">
+        <p class="hint" style="margin:6px 0 0;">Le formulaire s'arrête tout seul une fois ce nombre atteint.</p>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Priorité</label>
+        <input type="number" name="priorite" class="input-field" min="0" max="1000" value="{{ formulaire.priorite|default:0 }}">
+        <p class="hint" style="margin:6px 0 0;">Si plusieurs formulaires visent un même client, le plus prioritaire passe d'abord (un seul par ouverture).</p>
+      </div>
+    </div>
+    <label class="form-label" style="margin-top:6px;">Si le client ferme le formulaire (« Non intéressé »)</label>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <label class="fe-switch"><input type="radio" name="reaffichage" value="jamais" {% if not formulaire or formulaire.reaffichage == 'jamais' %}checked{% endif %}> Ne plus jamais lui montrer</label>
+      <label class="fe-switch"><input type="radio" name="reaffichage" value="apres_jours" {% if formulaire.reaffichage == 'apres_jours' %}checked{% endif %}>
+        Le lui remontrer après
+        <input type="number" name="reaffichage_jours" class="input-field" min="1" max="365" style="width:80px;padding:6px 10px;" value="{{ formulaire.reaffichage_jours|default:7 }}"> jours
+      </label>
+    </div>
+    <p class="hint" style="margin:8px 0 0;">Un client qui a répondu ne revoit jamais le formulaire.</p>
+  </div>
+
+  {% include 'admin_panel/_ciblage.html' with titre_ciblage='4 · Ciblage' objet_libelle='formulaire' objet_pronom='il' objet_cercle='à ce formulaire' %}
+
+  <div style="display:flex;justify-content:flex-end;gap:12px;margin-top:20px;">
+    <a href="{% url 'core:formulaire_list' %}" class="btn btn-secondary">Annuler</a>
+    <button type="submit" class="btn btn-primary">Enregistrer le formulaire</button>
+  </div>
+</form>
+
+<aside class="fe-apercu" aria-label="Aperçu dans l'application">
+  <div class="ap-titre"><i></i> Aperçu dans l'application</div>
+  <div class="ap-tel"><div class="ap-ecran">
+    <div class="ap-voile"></div>
+    <div class="ap-popup" id="apPopup"></div>
+  </div></div>
+  <div class="ap-nav">
+    <button type="button" class="btn btn-secondary btn-sm" id="apPrec">‹ Précédente</button>
+    <button type="button" class="btn btn-secondary btn-sm" id="apSuiv">Suivante ›</button>
+  </div>
+</aside>
+</div>
+
+{# Sélecteur d'icônes (partagé par toutes les questions et réponses) #}
+<div class="ic-modal" id="icModal">
+  <div class="glass-card ic-boite">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <h3 style="color:var(--text-primary);">Choisir une icône</h3>
+      <button type="button" class="fq-btn" id="icFermer" style="margin-left:auto;">✕</button>
+    </div>
+    <input type="search" class="input-field" id="icRecherche" placeholder="Rechercher une icône…" style="margin-top:12px;">
+    <div class="icon-grid" id="icGrille">
+      {% for cle, libelle in icones %}
+      <button type="button" class="icon-opt" data-cle="{{ cle }}" data-libelle="{{ libelle|lower }} {{ cle }}"><i data-lucide="{{ cle }}"></i><span>{{ libelle }}</span></button>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+{{ structure_json|json_script:"structure-initiale" }}
+{% endblock %}
+
+{% block extra_scripts_head %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>window.CARTO_API_KEY = '{{ carto_api_key|escapejs }}';</script>
+<script src="{% static 'js/cercle_map.js' %}"></script>
+<script src="{% static 'js/ciblage_form.js' %}"></script>
+<script src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.min.js"></script>
+<script>
+(function () {
+  var TYPES = [
+    { v: 'choix_unique',   l: 'Choix unique',      ic: 'circle-dot' },
+    { v: 'choix_multiple', l: 'Cases à cocher',    ic: 'list-checks' },
+    { v: 'liste',          l: 'Liste déroulante',  ic: 'list' },
+    { v: 'grille_images',  l: "Grille d'images",   ic: 'layout-grid' },
+    { v: 'texte_court',    l: 'Texte court',       ic: 'type' },
+    { v: 'texte_long',     l: 'Texte long',        ic: 'align-left' },
+    { v: 'note',           l: 'Note (étoiles)',    ic: 'star' },
+    { v: 'echelle',        l: 'Échelle 0 à 10',    ic: 'gauge' },
+    { v: 'oui_non',        l: 'Oui / Non',         ic: 'toggle-right' },
+    { v: 'nombre',         l: 'Nombre',            ic: 'hash' },
+    { v: 'date',           l: 'Date',              ic: 'calendar' },
+  ];
+  var A_OPTIONS = { choix_unique: 1, choix_multiple: 1, liste: 1, grille_images: 1 };
+  var $ = function (id) { return document.getElementById(id); };
+  var el = function (tag, attrs, enfants) {
+    var n = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'text') n.textContent = attrs[k];
+      else if (k === 'html') n.innerHTML = attrs[k];
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), attrs[k]);
+      else n.setAttribute(k, attrs[k]);
+    });
+    (enfants || []).forEach(function (c) { if (c) n.appendChild(c); });
+    return n;
+  };
+  function echapper(t) { return String(t || '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  var compteur = 0;
+  function nouvelleCle(p) { compteur += 1; return 'n' + p + compteur; }
+  function nouvelleOption(libelle) { return { key: nouvelleCle('o'), id: null, libelle: libelle || '', icone_type: 'aucune', icone: '', image_url: '' }; }
+  function nouvelleQuestion(type) {
+    var q = { key: nouvelleCle('q'), id: null, texte: '', aide: '', type: type, obligatoire: true, multiple: false,
+              icone_type: 'aucune', icone: '', image_url: '', options: [] };
+    if (A_OPTIONS[type]) q.options = [nouvelleOption(), nouvelleOption()];
+    return q;
+  }
+
+  var questions = JSON.parse($('structure-initiale').textContent || '[]');
+  var active = 0;
+  // Champs fichier : créés une fois par élément puis déplacés d'un rendu à
+  // l'autre (déplacer un <input type=file> conserve le fichier choisi).
+  var fichiers = {};
+  function champFichier(item) {
+    if (!fichiers[item.key]) {
+      var input = el('input', { type: 'file', accept: 'image/*', name: 'img_' + item.key, class: 'fichier-cache' });
+      input.addEventListener('change', function () {
+        if (!input.files[0]) return;
+        item.preview_url = URL.createObjectURL(input.files[0]);
+        item.icone_type = 'image'; item.retirer_image = false;
+        rendre();
+      });
+      fichiers[item.key] = input;
+    }
+    return fichiers[item.key];
+  }
+  function urlImage(item) { return item.preview_url || (item.retirer_image ? '' : item.image_url); }
+
+  // ── Sélecteur d'icônes ──
+  var cibleIcone = null;
+  function ouvrirIcones(item) {
+    cibleIcone = item;
+    document.querySelectorAll('#icGrille .icon-opt').forEach(function (b) { b.classList.toggle('on', b.dataset.cle === item.icone); });
+    $('icModal').classList.add('ouvert');
+    $('icRecherche').value = ''; filtrerIcones(); $('icRecherche').focus();
+  }
+  function fermerIcones() { $('icModal').classList.remove('ouvert'); cibleIcone = null; }
+  function filtrerIcones() {
+    var q = $('icRecherche').value.trim().toLowerCase();
+    document.querySelectorAll('#icGrille .icon-opt').forEach(function (b) { b.style.display = !q || b.dataset.libelle.indexOf(q) !== -1 ? '' : 'none'; });
+  }
+  $('icRecherche').addEventListener('input', filtrerIcones);
+  $('icFermer').onclick = fermerIcones;
+  $('icModal').addEventListener('click', function (e) { if (e.target === $('icModal')) fermerIcones(); });
+  document.querySelectorAll('#icGrille .icon-opt').forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (!cibleIcone) return;
+      cibleIcone.icone = b.dataset.cle; cibleIcone.icone_type = 'icone';
+      fermerIcones(); rendre();
+    });
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') fermerIcones(); });
+
+  // ── Visuel (aucun / icône / image) d'une question ou d'une option ──
+  function blocVisuel(item, petit) {
+    var apercu = el('div', { class: 'vis-apercu' + (petit ? ' petit' : ''), title: 'Changer le visuel' });
+    if (item.icone_type === 'image' && urlImage(item)) apercu.appendChild(el('img', { src: urlImage(item), alt: '' }));
+    else if (item.icone_type === 'icone' && item.icone) apercu.appendChild(el('i', { 'data-lucide': item.icone }));
+    else apercu.textContent = '＋';
+    var input = champFichier(item);
+    apercu.addEventListener('click', function () {
+      if (item.icone_type === 'image') input.click(); else ouvrirIcones(item);
+    });
+    var seg = el('div', { class: 'seg' });
+    [['aucune', 'Aucun'], ['icone', 'Icône'], ['image', 'Image']].forEach(function (c) {
+      seg.appendChild(el('button', {
+        type: 'button', class: item.icone_type === c[0] ? 'on' : '', text: c[1],
+        onclick: function () {
+          if (c[0] === 'icone') { if (!item.icone) return ouvrirIcones(item); item.icone_type = 'icone'; }
+          else if (c[0] === 'image') { if (!urlImage(item)) return input.click(); item.icone_type = 'image'; }
+          else { item.icone_type = 'aucune'; }
+          rendre();
+        },
+      }));
+    });
+    var enfants = [apercu, seg, input];
+    if (item.icone_type === 'image' && urlImage(item) && !petit) {
+      enfants.push(el('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: 'Remplacer', onclick: function () { input.click(); } }));
+    }
+    return el('div', { class: 'fq-visuel' }, enfants);
+  }
+
+  function bouger(liste, i, d) { var j = i + d; if (j < 0 || j >= liste.length) return; var t = liste[i]; liste[i] = liste[j]; liste[j] = t; }
+
+  // ── Rendu de l'éditeur ──
+  function carteQuestion(q, i) {
+    var typeSel = el('select', { class: 'input-field input-select' });
+    TYPES.forEach(function (t) { var o = el('option', { value: t.v, text: t.l }); if (t.v === q.type) o.selected = true; typeSel.appendChild(o); });
+    typeSel.addEventListener('change', function () {
+      q.type = typeSel.value;
+      if (A_OPTIONS[q.type] && q.options.length < 2) while (q.options.length < 2) q.options.push(nouvelleOption());
+      rendre();
+    });
+    var tete = el('div', { class: 'fq-tete' }, [
+      el('span', { class: 'fq-num', text: String(i + 1) }),
+      typeSel,
+      el('div', { class: 'outils' }, [
+        el('button', { type: 'button', class: 'fq-btn', title: 'Monter', text: '↑', onclick: function () { bouger(questions, i, -1); active = i - 1; rendre(); } }),
+        el('button', { type: 'button', class: 'fq-btn', title: 'Descendre', text: '↓', onclick: function () { bouger(questions, i, 1); active = i + 1; rendre(); } }),
+        el('button', { type: 'button', class: 'fq-btn', title: 'Dupliquer', text: '⧉', onclick: function () {
+          var copie = JSON.parse(JSON.stringify(q)); copie.key = nouvelleCle('q'); copie.id = null; copie.nb_reponses = 0;
+          copie.image_url = ''; copie.preview_url = ''; if (copie.icone_type === 'image') copie.icone_type = 'aucune';
+          copie.options.forEach(function (o) { o.key = nouvelleCle('o'); o.id = null; o.image_url = ''; o.preview_url = ''; if (o.icone_type === 'image') o.icone_type = 'aucune'; });
+          questions.splice(i + 1, 0, copie); active = i + 1; rendre();
+        } }),
+        el('button', { type: 'button', class: 'fq-btn danger', title: 'Supprimer', text: '✕', onclick: function () {
+          if (q.nb_reponses && !confirm('Cette question a ' + q.nb_reponses + ' réponse(s) : elles seront supprimées. Continuer ?')) return;
+          questions.splice(i, 1); active = Math.max(0, Math.min(active, questions.length - 1)); rendre();
+        } }),
+      ]),
+    ]);
+    tete.querySelectorAll('.fq-btn')[0].disabled = i === 0;
+    tete.querySelectorAll('.fq-btn')[1].disabled = i === questions.length - 1;
+
+    var texte = el('input', { type: 'text', class: 'input-field', maxlength: '300', placeholder: 'Votre question…' });
+    texte.value = q.texte;
+    texte.addEventListener('input', function () { q.texte = texte.value; rendreApercu(); });
+    var aide = el('input', { type: 'text', class: 'input-field', maxlength: '300', placeholder: "Précision (optionnel) — ex. « Plusieurs choix possibles »" });
+    aide.value = q.aide;
+    aide.addEventListener('input', function () { q.aide = aide.value; rendreApercu(); });
+
+    var corps = el('div', { class: 'fq-corps' }, [texte, aide, blocVisuel(q, false)]);
+
+    if (A_OPTIONS[q.type]) {
+      var liste = el('div', { class: 'fo-liste' });
+      q.options.forEach(function (o, j) {
+        var lib = el('input', { type: 'text', class: 'input-field', maxlength: '200', placeholder: 'Réponse ' + (j + 1) });
+        lib.value = o.libelle;
+        lib.addEventListener('input', function () { o.libelle = lib.value; rendreApercu(); });
+        lib.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') { e.preventDefault(); q.options.splice(j + 1, 0, nouvelleOption()); rendre(); focusOption(i, j + 1); }
+        });
+        var ligne = el('div', { class: 'fo' }, [
+          blocVisuel(o, true), lib,
+          el('button', { type: 'button', class: 'fq-btn', title: 'Monter', text: '↑', onclick: function () { bouger(q.options, j, -1); rendre(); } }),
+          el('button', { type: 'button', class: 'fq-btn danger', title: 'Retirer', text: '✕', onclick: function () { q.options.splice(j, 1); rendre(); } }),
+        ]);
+        ligne.querySelectorAll('.fq-btn')[0].disabled = j === 0;
+        liste.appendChild(ligne);
+      });
+      corps.appendChild(el('div', { class: 'fq-options-titre', text: q.type === 'grille_images' ? 'Réponses proposées (une image chacune)' : 'Réponses proposées' }));
+      corps.appendChild(liste);
+      corps.appendChild(el('button', { type: 'button', class: 'btn btn-secondary btn-sm fo-ajout', text: '+ Ajouter une réponse', onclick: function () {
+        q.options.push(nouvelleOption()); rendre(); focusOption(i, q.options.length - 1);
+      } }));
+    }
+
+    var obligatoire = el('input', { type: 'checkbox' }); obligatoire.checked = !!q.obligatoire;
+    obligatoire.addEventListener('change', function () { q.obligatoire = obligatoire.checked; rendreApercu(); });
+    var pied = el('div', { class: 'fq-pied' }, [el('label', { class: 'fe-switch' }, [obligatoire, document.createTextNode(' Obligatoire')])]);
+    if (q.type === 'grille_images') {
+      var mult = el('input', { type: 'checkbox' }); mult.checked = !!q.multiple;
+      mult.addEventListener('change', function () { q.multiple = mult.checked; rendreApercu(); });
+      pied.appendChild(el('label', { class: 'fe-switch' }, [mult, document.createTextNode(' Plusieurs choix possibles')]));
+    }
+    if (q.nb_reponses) pied.appendChild(el('span', { class: 'fq-reponses', text: q.nb_reponses + ' réponse' + (q.nb_reponses > 1 ? 's' : '') }));
+    corps.appendChild(pied);
+
+    var carte = el('div', { class: 'fq' + (i === active ? ' active' : '') }, [tete, corps]);
+    carte.addEventListener('focusin', function () { if (active !== i) { active = i; marquerActive(); rendreApercu(); } });
+    carte.addEventListener('click', function () { if (active !== i) { active = i; marquerActive(); rendreApercu(); } });
+    return carte;
+  }
+
+  function focusOption(i, j) {
+    var carte = $('questions').children[i];
+    var champs = carte ? carte.querySelectorAll('.fo .input-field') : [];
+    if (champs[j]) champs[j].focus();
+  }
+  function marquerActive() {
+    Array.prototype.forEach.call($('questions').children, function (c, k) { c.classList.toggle('active', k === active); });
+  }
+
+  function rendre() {
+    var zone = $('questions');
+    zone.innerHTML = '';
+    if (!questions.length) {
+      zone.appendChild(el('p', { class: 'hint', style: 'margin:0 0 6px;', text: 'Aucune question — choisissez un type ci-dessous pour commencer.' }));
+    }
+    questions.forEach(function (q, i) { zone.appendChild(carteQuestion(q, i)); });
+    lucide.createIcons();
+    rendreApercu();
+  }
+
+  // ── Aperçu (question active, comme dans le popup mobile) ──
+  function visuelHtml(item, classe) {
+    if (item.icone_type === 'image' && urlImage(item)) return '<div class="' + classe + ' image"><img src="' + echapper(urlImage(item)) + '"></div>';
+    if (item.icone_type === 'icone' && item.icone) return '<div class="' + classe + '"><i data-lucide="' + echapper(item.icone) + '"></i></div>';
+    return '';
+  }
+  function rendreApercu() {
+    var p = $('apPopup');
+    var n = questions.length;
+    var titre = $('titre').value.trim() || 'Votre avis compte';
+    if (!n) { p.innerHTML = '<div class="ap-poignee"></div><div class="ap-q">' + echapper(titre) + '</div><div class="ap-aide">Ajoutez une question pour voir l\'aperçu.</div>'; return; }
+    var q = questions[Math.min(active, n - 1)];
+    var h = '<div class="ap-poignee"></div><div class="ap-haut"><span>' + echapper(titre) + '</span><span>· ' + (active + 1) + '/' + n + '</span><span class="ap-x">✕</span></div>';
+    h += '<div class="ap-prog"><i style="width:' + Math.round(100 * (active + 1) / n) + '%"></i></div>';
+    if (q.icone_type === 'image' && urlImage(q)) h += '<div class="ap-q-visuel image"><img src="' + echapper(urlImage(q)) + '"></div>';
+    else if (q.icone_type === 'icone' && q.icone) h += '<div class="ap-q-visuel"><i data-lucide="' + echapper(q.icone) + '"></i></div>';
+    h += '<div class="ap-q">' + (echapper(q.texte) || '<span style="opacity:.4">Votre question…</span>') + (q.obligatoire ? '' : ' <span style="font-size:.7rem;opacity:.5;font-weight:600">(facultatif)</span>') + '</div>';
+    if (q.aide) h += '<div class="ap-aide">' + echapper(q.aide) + '</div>';
+    h += '<div class="ap-champ">';
+    var opts = q.options || [];
+    if (q.type === 'grille_images') {
+      h += '<div class="ap-grille">' + opts.slice(0, 4).map(function (o, k) {
+        return '<div class="ap-carte" style="' + (k === 0 ? 'border-color:#f26a1b' : '') + '"><div class="img" style="background-image:url(\'' + echapper(urlImage(o)) + '\')"></div><div>' + (echapper(o.libelle) || '…') + '</div></div>';
+      }).join('') + '</div>';
+    } else if (q.type === 'liste') {
+      h += '<div class="ap-input" style="display:flex;justify-content:space-between;">' + (echapper(opts[0] && opts[0].libelle) || 'Choisir…') + '<span>▾</span></div>';
+    } else if (A_OPTIONS[q.type]) {
+      var carre = q.type === 'choix_multiple';
+      h += opts.slice(0, 5).map(function (o, k) {
+        return '<div class="ap-opt' + (k === 0 ? ' sel' : '') + '">' + visuelHtml(o, 'ic').replace(' image', '') + '<span>' + (echapper(o.libelle) || '…') + '</span><span class="coche' + (carre ? ' carre' : '') + '"></span></div>';
+      }).join('');
+    } else if (q.type === 'note') h += '<div class="ap-etoiles"><span>★</span><span>★</span><span>★</span><span>★</span><span>★</span></div>';
+    else if (q.type === 'echelle') { h += '<div class="ap-echelle">'; for (var k = 0; k <= 10; k++) h += '<span>' + k + '</span>'; h += '</div>'; }
+    else if (q.type === 'oui_non') h += '<div class="ap-ouinon"><span>👍 Oui</span><span>👎 Non</span></div>';
+    else if (q.type === 'texte_long') h += '<div class="ap-input" style="height:80px;">Votre réponse…</div>';
+    else if (q.type === 'nombre') h += '<div class="ap-input">0</div>';
+    else if (q.type === 'date') h += '<div class="ap-input">📅 jj/mm/aaaa</div>';
+    else h += '<div class="ap-input">Votre réponse…</div>';
+    h += '</div><div class="ap-pied">' + (active > 0 ? '<span class="prec">Précédent</span>' : '') + '<span class="suiv">' + (active === n - 1 ? 'Envoyer' : 'Suivant') + '</span></div>';
+    p.innerHTML = h;
+    lucide.createIcons();
+  }
+  $('titre').addEventListener('input', rendreApercu);
+  $('apPrec').onclick = function () { if (active > 0) { active -= 1; marquerActive(); rendreApercu(); } };
+  $('apSuiv').onclick = function () { if (active < questions.length - 1) { active += 1; marquerActive(); rendreApercu(); } };
+
+  // ── Boutons « ajouter une question » ──
+  TYPES.forEach(function (t) {
+    $('ajout-types').appendChild(el('button', { type: 'button', class: 'ajout-type', onclick: function () {
+      questions.push(nouvelleQuestion(t.v)); active = questions.length - 1; rendre();
+      var cartes = $('questions').children; var c = cartes[cartes.length - 1];
+      if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.querySelector('.fq-corps .input-field').focus({ preventScroll: true }); }
+    } }, [el('i', { 'data-lucide': t.ic }), el('span', { text: t.l })]));
+  });
+
+  // ── Envoi : la structure part en JSON, les images via les champs img_<clé> ──
+  $('feForm').addEventListener('submit', function (e) {
+    if (!questions.length) { e.preventDefault(); alert('Ajoutez au moins une question.'); return; }
+    $('structure').value = JSON.stringify(questions.map(function (q) {
+      return {
+        key: q.key, id: q.id, texte: q.texte, aide: q.aide, type: q.type, obligatoire: q.obligatoire, multiple: q.multiple,
+        icone_type: q.icone_type, icone: q.icone, image_url: q.image_url, nb_reponses: q.nb_reponses || 0,
+        retirer_image: q.icone_type !== 'image' && !!q.image_url,
+        options: A_OPTIONS[q.type] ? q.options.map(function (o) {
+          return { key: o.key, id: o.id, libelle: o.libelle, icone_type: o.icone_type, icone: o.icone, image_url: o.image_url,
+                   retirer_image: o.icone_type !== 'image' && !!o.image_url };
+        }) : [],
+      };
+    }));
+  });
+
+  rendre();
+})();
+</script>
+{% endblock %}

@@ -13,7 +13,7 @@ from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
-APP_NAME = 'EEUEZ'
+APP_NAME = 'Menu'
 APP_TAGLINE = 'Menu · Réservation'
 
 # Palette de marque
@@ -140,7 +140,7 @@ def generer_ticket_pdf(reservation):
     line('Montant', f'{prix} FCFA' if prix > 0 else 'Gratuit')
 
     # ── QR + code ─────────────────────────────────────────────
-    payload = f'EEUEZ-RESA:{reservation.id}:{reservation.code}'
+    payload = f'MENU-RESA:{reservation.id}:{reservation.code}'
     qr_size = 30 * mm
     c.drawImage(_qr_image(payload), W - qr_size - 8 * mm, 10 * mm, width=qr_size, height=qr_size)
 

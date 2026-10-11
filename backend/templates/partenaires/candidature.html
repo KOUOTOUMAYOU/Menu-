@@ -3,120 +3,348 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Devenir partenaire API · EEUEZ Menu</title>
+<title>Obtenir une clé API · Menu</title>
 {% load static %}
+<script>(function(){var t='dark';try{t=localStorage.getItem('menu-theme')||'dark'}catch(e){}document.documentElement.setAttribute('data-theme',t);document.documentElement.classList.add('js');})()</script>
 <link rel="icon" type="image/png" href="{% static 'logo.png' %}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'css/partenaires.css' %}">
 <style>
-  :root {
-    --bg: #08080E; --bg2: #12121C; --border: rgba(255,255,255,.1);
-    --txt1: #F9FAFB; --txt2: #9CA3AF; --accent: #E8591C; --accent-d: #C94A14;
-    --success: #38A169; --danger: #EF4444;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; font-family: 'Inter', sans-serif; background: var(--bg); color: var(--txt1);
-    padding-block: 40px;
-  }
-  .wrap { max-width: 720px; margin: 0 auto; padding-inline: 20px; }
-  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; }
-  .brand img { height: 36px; }
-  .brand span { font-weight: 800; font-size: 1.2rem; }
-  h1 { font-size: 1.6rem; margin: 0 0 8px; }
-  p.lead { color: var(--txt2); margin: 0 0 28px; line-height: 1.5; }
-  .card { background: var(--bg2); border: 1px solid var(--border); border-radius: 16px; padding: 28px; }
-  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
-  @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
-  label { display: block; font-size: .82rem; color: var(--txt2); margin-bottom: 6px; }
-  input, textarea, select {
-    width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
-    background: #0D0D16; color: var(--txt1); font-family: inherit; font-size: .92rem;
-  }
-  textarea { resize: vertical; min-height: 90px; }
-  input[type="file"] { padding: 8px; font-size: .82rem; }
-  .field { margin-bottom: 14px; }
-  fieldset { border: 1px solid var(--border); border-radius: 12px; margin: 24px 0; padding: 16px; }
-  legend { padding: 0 8px; color: var(--txt2); font-size: .85rem; }
-  button {
-    background: var(--accent); color: #fff; border: none; padding: 13px 22px; border-radius: 10px;
-    font-weight: 700; font-size: .95rem; cursor: pointer; width: 100%;
-  }
-  button:hover { background: var(--accent-d); }
-  .msg { padding: 12px 16px; border-radius: 10px; margin-bottom: 16px; font-size: .88rem; }
-  .msg.error { background: rgba(239,68,68,.12); color: #FCA5A5; border: 1px solid rgba(239,68,68,.3); }
-  .msg.success { background: rgba(56,161,105,.12); color: #6EE7B7; border: 1px solid rgba(56,161,105,.3); }
-  .success-box { text-align: center; padding: 40px 20px; }
-  .success-box h2 { margin-top: 0; }
-  small.req { color: var(--accent); }
+  body { background: radial-gradient(900px 500px at 85% -10%, rgba(232,89,28,.14), transparent 70%), var(--bg); background-attachment: fixed; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 44px 20px 80px; display: grid; grid-template-columns: 300px 1fr; gap: 40px; align-items: start; }
+  @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; gap: 24px; padding-top: 28px; } }
+  .intro h1 { font-size: clamp(1.7rem, 3vw, 2.2rem); line-height: 1.12; letter-spacing: -.03em; margin: 16px 0 12px; font-weight: 900; }
+  .intro p { color: var(--txt2); font-size: .93rem; }
+  .stepper { list-style: none; padding: 0; margin: 28px 0; position: relative; }
+  .stepper li { position: relative; display: flex; gap: 14px; padding: 0 0 22px; cursor: default; }
+  .stepper li::before { content: ''; position: absolute; left: 15px; top: 34px; bottom: 2px; width: 2px; background: var(--border2); }
+  .stepper li:last-child::before { display: none; }
+  .stepper li.done::before { background: var(--accent); }
+  .stepper .num { flex: 0 0 32px; height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: .82rem; background: var(--bg2); border: 1px solid var(--border2); color: var(--txt3); transition: .35s var(--ease); }
+  .stepper li.current .num { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 0 0 5px var(--accent-soft); }
+  .stepper li.done .num { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+  .stepper li.done { cursor: pointer; }
+  .stepper strong { display: block; font-size: .9rem; margin-top: 5px; }
+  .stepper span.sub { font-size: .78rem; color: var(--txt3); }
+  .stepper li.current strong { color: var(--accent); }
+  .assurances { display: grid; gap: 10px; }
+  .assurances div { display: flex; gap: 10px; font-size: .82rem; color: var(--txt2); }
+  .assurances svg { flex: 0 0 18px; width: 18px; height: 18px; stroke: var(--accent); fill: none; stroke-width: 2; }
+  @media (max-width: 900px) { .stepper { display: flex; gap: 6px; margin: 18px 0 0; } .stepper li { flex: 1; padding: 0; flex-direction: column; align-items: center; text-align: center; gap: 6px; } .stepper li::before { display: none; } .stepper span.sub, .assurances { display: none; } .stepper strong { font-size: .72rem; margin: 0; } }
+
+  .form-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 24px; box-shadow: var(--shadow); overflow: hidden; }
+  .form-progress { height: 4px; background: var(--bg3); }
+  .form-progress span { display: block; height: 100%; width: 25%; background: linear-gradient(90deg, var(--accent), #F5A623); transition: width .5s var(--ease); }
+  .form-body { padding: 30px; }
+  @media (max-width: 560px) { .form-body { padding: 22px 18px; } }
+  .step-pane { animation: fadeUp .45s var(--ease) both; }
+  .js .step-pane:not(.active) { display: none; }
+  .step-pane h2 { font-size: 1.25rem; margin: 0 0 4px; letter-spacing: -.02em; }
+  .step-pane > p.muted { margin: 0 0 22px; font-size: .88rem; }
+  .form-nav { display: flex; gap: 10px; justify-content: space-between; padding: 18px 30px; border-top: 1px solid var(--border); background: var(--bg); }
+  .no-js-submit { display: none; }
+  html:not(.js) .form-nav .js-only { display: none; }
+  html:not(.js) .no-js-submit { display: inline-flex; }
+  .counter { font-size: .72rem; color: var(--txt3); text-align: right; margin-top: 4px; }
+
+  /* Cartes de plan (radio) */
+  .plan-pick { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  @media (max-width: 640px) { .plan-pick { grid-template-columns: 1fr; } }
+  .plan-opt { position: relative; display: block; cursor: pointer; }
+  .plan-opt input { position: absolute; opacity: 0; pointer-events: none; }
+  .plan-opt .box { display: block; height: 100%; border: 1.5px solid var(--border2); border-radius: 16px; padding: 16px 16px 14px; background: var(--bg); transition: border-color .25s, box-shadow .25s, transform .25s var(--ease); }
+  .plan-opt:hover .box { border-color: var(--accent-line); transform: translateY(-2px); }
+  .plan-opt input:checked + .box { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); background: linear-gradient(160deg, var(--accent-soft), transparent 60%), var(--bg); }
+  .plan-opt input:focus-visible + .box { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .plan-opt .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .plan-opt .name { font-weight: 800; }
+  .plan-opt .radio { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border2); display: flex; align-items: center; justify-content: center; transition: .2s; }
+  .plan-opt input:checked + .box .radio { border-color: var(--accent); }
+  .plan-opt input:checked + .box .radio::after { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: pop .25s var(--ease); }
+  .plan-opt .price { font-size: 1.35rem; font-weight: 900; letter-spacing: -.02em; margin: 8px 0 0; }
+  .plan-opt .price small { font-size: .75rem; color: var(--txt3); font-weight: 600; }
+  .plan-opt .comm { font-size: .76rem; color: var(--accent); font-weight: 600; min-height: 1.1em; }
+  .plan-opt ul { list-style: none; padding: 0; margin: 10px 0 0; font-size: .78rem; color: var(--txt2); display: grid; gap: 3px; }
+  .plan-opt li::before { content: '✓  '; color: #4ADE80; font-weight: 800; }
+  .plan-opt li.no { color: var(--txt3); text-decoration: line-through; }
+  .plan-opt li.no::before { content: '–  '; color: var(--txt3); }
+  .plan-opt .tag { position: absolute; top: -9px; right: 14px; font-size: .64rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; padding: 3px 8px; border-radius: 99px; background: var(--accent); color: #fff; }
+
+  /* Dépôt de fichiers */
+  .drops { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 640px) { .drops { grid-template-columns: 1fr; } }
+  .drop { position: relative; display: flex; align-items: center; gap: 12px; border: 1.5px dashed var(--border2); border-radius: 14px; padding: 14px; cursor: pointer; transition: .2s; background: var(--bg); }
+  .drop:hover, .drop.drag { border-color: var(--accent); background: var(--accent-soft); }
+  .drop.filled { border-style: solid; border-color: rgba(56,161,105,.5); }
+  .drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .drop .ic { flex: 0 0 38px; height: 38px; border-radius: 10px; background: var(--bg3); display: flex; align-items: center; justify-content: center; }
+  .drop .ic svg { width: 18px; height: 18px; stroke: var(--txt2); fill: none; stroke-width: 2; }
+  .drop.filled .ic { background: var(--success-soft); } .drop.filled .ic svg { stroke: #4ADE80; }
+  .drop strong { display: block; font-size: .84rem; }
+  .drop .fname { font-size: .74rem; color: var(--txt3); word-break: break-all; }
+
+  .recap { background: var(--bg); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; margin-top: 18px; font-size: .84rem; display: grid; gap: 6px; }
+  .recap div { display: flex; justify-content: space-between; gap: 10px; color: var(--txt2); }
+  .recap strong { color: var(--txt1); text-align: right; }
+
+  /* Succès */
+  .success { max-width: 640px; margin: 40px auto; text-align: center; padding: 0 20px 60px; }
+  .check { width: 84px; height: 84px; margin: 0 auto 20px; border-radius: 50%; background: var(--success-soft); display: flex; align-items: center; justify-content: center; animation: pop .6s var(--ease) both; box-shadow: 0 0 0 10px rgba(56,161,105,.07); }
+  .check svg { width: 42px; height: 42px; stroke: #4ADE80; fill: none; stroke-width: 3; stroke-dasharray: 40; stroke-dashoffset: 40; animation: draw .6s .35s var(--ease) forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  .timeline { text-align: left; margin: 30px 0; display: grid; gap: 12px; }
+  .timeline div { display: flex; gap: 14px; align-items: flex-start; background: var(--bg2); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
+  .timeline b { flex: 0 0 28px; height: 28px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: .8rem; }
+  .timeline p { margin: 0; font-size: .86rem; color: var(--txt2); }
+  .timeline strong { color: var(--txt1); display: block; font-size: .9rem; }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="brand" style="justify-content:space-between;display:flex;align-items:center;">
-    <span style="display:flex;align-items:center;gap:10px;"><img src="{% static 'logo.png' %}" onerror="this.style.display='none'" alt=""><span>EEUEZ Menu</span></span>
-    <span>
-      <a href="{% url 'partner_portal:login' %}" style="color:var(--txt2);font-size:.82rem;text-decoration:none;margin-right:16px;">Portail partenaire</a>
-      <a href="{% url 'partenaire-documentation' %}" style="color:var(--txt2);font-size:.82rem;text-decoration:none;">Documentation API →</a>
-    </span>
+<header class="dev-nav">
+  <a href="{% url 'home' %}" class="dev-brand"><img src="{% static 'logo.png' %}" alt="" onerror="this.style.display='none'">Menu <small>API</small></a>
+  <div class="dev-nav-right">
+    <button class="icon-btn" data-theme-toggle aria-label="Changer de thème">
+      <svg class="theme-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      <svg class="theme-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+    </button>
+    <a href="{% url 'partenaire-documentation' %}" class="btn btn-ghost btn-sm">Documentation</a>
+    <a href="{% url 'partner_portal:login' %}" class="btn btn-ghost btn-sm hide-sm">Portail</a>
   </div>
+</header>
 
-  {% if succes %}
-  <div class="card success-box">
-    <h2>Candidature envoyée ✅</h2>
-    <p class="lead">Merci ! Notre équipe examine votre dossier (RCCM, NIU, pièce d'identité du dirigeant) et vous recontactera à l'adresse indiquée. Un identifiant API vous sera communiqué une fois la vérification terminée.</p>
+{% if succes %}
+<div class="success">
+  <div class="check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
+  <h1 class="anim-up d1" style="font-size:1.9rem;letter-spacing:-.03em;margin:0 0 10px">Candidature envoyée</h1>
+  <p class="muted anim-up d2">Merci{% if partenaire %} {{ partenaire.contact_nom }}{% endif %} ! Un e-mail de confirmation vient de partir{% if partenaire %} à <strong>{{ partenaire.contact_email }}</strong>{% endif %}.
+  {% if partenaire.plan_souhaite_config %}Plan demandé : <span class="badge badge-orange">{{ partenaire.plan_souhaite_config.label }}</span>{% endif %}</p>
+  <div class="timeline anim-up d3">
+    <div><b>1</b><p><strong>Revue de votre dossier</strong>Notre équipe vérifie l'entreprise (RCCM, NIU, dirigeant) et votre cas d'usage.</p></div>
+    <div><b>2</b><p><strong>Approbation &amp; accès au portail</strong>Vous recevez par e-mail vos identifiants du portail partenaire.</p></div>
+    <div><b>3</b><p><strong>Vos clés API</strong>Générez une clé sandbox dans le portail et faites votre premier appel.</p></div>
   </div>
-  {% else %}
-  <h1>Intégrez le catalogue et les commandes EEUEZ dans votre plateforme</h1>
-  <p class="lead">Ce formulaire ouvre une candidature d'accès à l'API Partenaires (lecture du catalogue restaurants, création de commandes). Chaque candidature est vérifiée manuellement avant l'émission d'un identifiant API.</p>
-
-  {% if messages %}
-    {% for m in messages %}<div class="msg error">{{ m }}</div>{% endfor %}
-  {% endif %}
-
-  <form class="card" method="post" enctype="multipart/form-data">
-    {% csrf_token %}
-    <div class="row">
-      <div class="field"><label>Nom commercial <small class="req">*</small></label><input type="text" name="nom_commercial" value="{{ donnees.nom_commercial|default:'' }}" required></div>
-      <div class="field"><label>Raison sociale</label><input type="text" name="raison_sociale" value="{{ donnees.raison_sociale|default:'' }}"></div>
-    </div>
-    <div class="row">
-      <div class="field"><label>Pays</label><input type="text" name="pays" value="{{ donnees.pays|default:'Cameroun' }}"></div>
-      <div class="field"><label>Secteur d'activité</label><input type="text" name="secteur" value="{{ donnees.secteur|default:'' }}"></div>
-    </div>
-    <div class="row">
-      <div class="field"><label>N° RCCM (ou équivalent local)</label><input type="text" name="numero_rccm" value="{{ donnees.numero_rccm|default:'' }}"></div>
-      <div class="field"><label>NIU (ou équivalent local)</label><input type="text" name="numero_contribuable" value="{{ donnees.numero_contribuable|default:'' }}"></div>
-    </div>
-    <div class="row">
-      <div class="field"><label>Adresse</label><input type="text" name="adresse" value="{{ donnees.adresse|default:'' }}"></div>
-    </div>
-    <div class="row">
-      <div class="field"><label>Site web</label><input type="url" name="site_web" placeholder="https://…" value="{{ donnees.site_web|default:'' }}"></div>
-      <div class="field"><label>Application / plateforme</label><input type="url" name="app_url" placeholder="https://…" value="{{ donnees.app_url|default:'' }}"></div>
-    </div>
-    <div class="row">
-      <div class="field"><label>Nom du contact <small class="req">*</small></label><input type="text" name="contact_nom" value="{{ donnees.contact_nom|default:'' }}" required></div>
-      <div class="field"><label>Téléphone du contact</label><input type="text" name="contact_telephone" value="{{ donnees.contact_telephone|default:'' }}"></div>
-    </div>
-    <div class="field"><label>Email de contact <small class="req">*</small></label><input type="email" name="contact_email" value="{{ donnees.contact_email|default:'' }}" required></div>
-    <div class="field"><label>Que comptez-vous construire avec l'API ? <small class="req">*</small></label><textarea name="description_cas_usage" required>{{ donnees.description_cas_usage|default:'' }}</textarea></div>
-
-    <fieldset>
-      <legend>Pièces justificatives (PDF/image, optionnel à ce stade)</legend>
-      <div class="row">
-        <div class="field"><label>Registre du Commerce (RCCM)</label><input type="file" name="fichier_rccm"></div>
-        <div class="field"><label>Attestation NIU</label><input type="file" name="fichier_niu"></div>
-      </div>
-      <div class="row">
-        <div class="field"><label>Pièce d'identité du dirigeant</label><input type="file" name="fichier_piece_identite"></div>
-        <div class="field"><label>Autre document</label><input type="file" name="fichier_autre"></div>
-      </div>
-    </fieldset>
-
-    <button type="submit">Envoyer la candidature</button>
-  </form>
-  {% endif %}
+  <div class="anim-up d4" style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+    <a href="{% url 'partenaire-documentation' %}#demarrage" class="btn btn-primary">Préparer l'intégration</a>
+    <a href="{% url 'home' %}" class="btn btn-ghost">Retour à l'accueil</a>
+  </div>
 </div>
+{% else %}
+<div class="wrap">
+  <aside class="intro">
+    <span class="eyebrow anim-up" style="display:inline-flex;align-items:center;gap:8px;font-size:.72rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);padding:6px 12px;border-radius:99px;background:var(--accent-soft);border:1px solid var(--accent-line)">Clé API · Candidature</span>
+    <h1 class="anim-up d1">Intégrez Menu dans votre plateforme</h1>
+    <p class="anim-up d2">Catalogue des restaurants, création de commandes et suivi en temps réel. Chaque candidature est vérifiée avant l'émission d'une clé.</p>
+    <ol class="stepper anim-up d3" id="stepper">
+      <li class="current" data-goto="0"><span class="num">1</span><div><strong>Entreprise</strong><span class="sub">Identité légale</span></div></li>
+      <li data-goto="1"><span class="num">2</span><div><strong>Contact &amp; projet</strong><span class="sub">Qui, et pour quoi faire</span></div></li>
+      <li data-goto="2"><span class="num">3</span><div><strong>Plan tarifaire</strong><span class="sub">Modifiable plus tard</span></div></li>
+      <li data-goto="3"><span class="num">4</span><div><strong>Justificatifs</strong><span class="sub">Accélère la revue</span></div></li>
+    </ol>
+    <div class="assurances anim-up d4">
+      <div><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Documents stockés hors de l'espace public, consultés uniquement par l'équipe de vérification.</div>
+      <div><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Environ 5 minutes. Aucun engagement : le plan est confirmé à l'approbation.</div>
+    </div>
+  </aside>
+
+  <div>
+    {% if messages %}
+      {% for m in messages %}<div class="callout callout-danger anim-up"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><p>{{ m }}</p></div>{% endfor %}
+    {% endif %}
+
+    <form class="form-card anim-up d2" method="post" enctype="multipart/form-data" id="candForm" novalidate>
+      {% csrf_token %}
+      <div class="form-progress"><span id="formProgress"></span></div>
+      <div class="form-body">
+
+        <!-- 1. Entreprise -->
+        <section class="step-pane active" data-step="0">
+          <h2>Votre entreprise</h2>
+          <p class="muted">Les informations légales qui figureront sur votre dossier.</p>
+          <div class="grid-2">
+            <div class="field"><label for="f-nom">Nom commercial <span class="req">*</span></label><input id="f-nom" type="text" name="nom_commercial" value="{{ donnees.nom_commercial|default:'' }}" required autocomplete="organization"></div>
+            <div class="field"><label for="f-rs">Raison sociale</label><input id="f-rs" type="text" name="raison_sociale" value="{{ donnees.raison_sociale|default:'' }}"></div>
+            <div class="field"><label for="f-pays">Pays</label><input id="f-pays" type="text" name="pays" value="{{ donnees.pays|default:'Cameroun' }}" autocomplete="country-name"></div>
+            <div class="field"><label for="f-secteur">Secteur d'activité</label><input id="f-secteur" type="text" name="secteur" value="{{ donnees.secteur|default:'' }}" placeholder="Super-app, e-commerce, caisse…"></div>
+            <div class="field"><label for="f-rccm">N° RCCM <span class="muted xs">(ou équivalent)</span></label><input id="f-rccm" type="text" name="numero_rccm" value="{{ donnees.numero_rccm|default:'' }}"></div>
+            <div class="field"><label for="f-niu">NIU <span class="muted xs">(ou équivalent)</span></label><input id="f-niu" type="text" name="numero_contribuable" value="{{ donnees.numero_contribuable|default:'' }}"></div>
+          </div>
+          <div class="field"><label for="f-adr">Adresse</label><input id="f-adr" type="text" name="adresse" value="{{ donnees.adresse|default:'' }}" autocomplete="street-address"></div>
+        </section>
+
+        <!-- 2. Contact & projet -->
+        <section class="step-pane" data-step="1">
+          <h2>Contact &amp; projet</h2>
+          <p class="muted">L'e-mail de contact deviendra votre identifiant du portail partenaire.</p>
+          <div class="grid-2">
+            <div class="field"><label for="f-cnom">Nom du contact <span class="req">*</span></label><input id="f-cnom" type="text" name="contact_nom" value="{{ donnees.contact_nom|default:'' }}" required autocomplete="name"></div>
+            <div class="field"><label for="f-ctel">Téléphone</label><input id="f-ctel" type="tel" name="contact_telephone" value="{{ donnees.contact_telephone|default:'' }}" placeholder="+237 6…" autocomplete="tel"></div>
+          </div>
+          <div class="field"><label for="f-cmail">E-mail de contact <span class="req">*</span></label><input id="f-cmail" type="email" name="contact_email" value="{{ donnees.contact_email|default:'' }}" required autocomplete="email"></div>
+          <div class="grid-2">
+            <div class="field"><label for="f-web">Site web</label><input id="f-web" type="url" name="site_web" placeholder="https://…" value="{{ donnees.site_web|default:'' }}"></div>
+            <div class="field"><label for="f-app">Application / plateforme</label><input id="f-app" type="url" name="app_url" placeholder="https://…" value="{{ donnees.app_url|default:'' }}"></div>
+          </div>
+          <div class="field"><label for="f-cas">Que comptez-vous construire avec l'API ? <span class="req">*</span></label>
+            <textarea id="f-cas" name="description_cas_usage" required maxlength="3000" placeholder="Ex. : permettre aux utilisateurs de notre super-app de commander dans les restaurants Menu de Douala, avec livraison, ~200 commandes/jour visées.">{{ donnees.description_cas_usage|default:'' }}</textarea>
+            <div class="counter"><span id="casCount">0</span> / 3000</div>
+            <div class="hint">Plus c'est précis (public, volume, fonctionnalités), plus la revue est rapide.</div>
+          </div>
+        </section>
+
+        <!-- 3. Plan -->
+        <section class="step-pane" data-step="2">
+          <h2>Plan tarifaire souhaité <span class="req">*</span></h2>
+          <p class="muted">Confirmé par notre équipe à l'approbation, modifiable ensuite depuis le portail. <a href="{% url 'partenaire-documentation' %}#plans" target="_blank">Comparer en détail ↗</a></p>
+          <div class="plan-pick" role="radiogroup" aria-label="Plan tarifaire">
+            {% for code, p in plans.items %}
+            <label class="plan-opt">
+              <input type="radio" name="plan_souhaite" value="{{ code }}"{% if donnees.plan_souhaite == code or not donnees.plan_souhaite and plan_initial == code %} checked{% endif %} required>
+              <span class="box">
+                {% if code == 'business' %}<span class="tag">Le plus complet</span>{% endif %}
+                <span class="top"><span class="name">{{ p.label }}</span><span class="radio"></span></span>
+                <span class="price" style="display:block">{% if p.prix_mensuel_fcfa is None %}Sur devis{% elif p.prix_mensuel_fcfa == 0 %}0 F{% else %}{{ p.prix_mensuel_fcfa|floatformat:"0g" }} F<small> /mois</small>{% endif %}</span>
+                <span class="comm" style="display:block">{% if p.commission_pourcentage %}+ {{ p.commission_pourcentage }} % par commande{% endif %}</span>
+                <ul>
+                  <li>{% if p.quota_requetes_mois %}{{ p.quota_requetes_mois|floatformat:"0g" }} requêtes/mois{% else %}Requêtes illimitées{% endif %}</li>
+                  <li {% if not p.ecriture_commandes %}class="no"{% endif %}>Création de commandes</li>
+                  <li {% if not p.environnement_live %}class="no"{% endif %}>Environnement live</li>
+                  <li {% if not p.webhooks %}class="no"{% endif %}>Webhooks</li>
+                </ul>
+              </span>
+            </label>
+            {% endfor %}
+          </div>
+        </section>
+
+        <!-- 4. Documents -->
+        <section class="step-pane" data-step="3">
+          <h2>Pièces justificatives</h2>
+          <p class="muted">Optionnelles à ce stade, mais elles accélèrent nettement la vérification. PDF, JPG ou PNG — 10 Mo max.</p>
+          <div class="drops">
+            <label class="drop"><input type="file" name="fichier_rccm" accept=".pdf,.jpg,.jpeg,.png"><span class="ic"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span><span><strong>Registre du Commerce</strong><span class="fname">Cliquer ou déposer</span></span></label>
+            <label class="drop"><input type="file" name="fichier_niu" accept=".pdf,.jpg,.jpeg,.png"><span class="ic"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span><span><strong>Attestation NIU</strong><span class="fname">Cliquer ou déposer</span></span></label>
+            <label class="drop"><input type="file" name="fichier_piece_identite" accept=".pdf,.jpg,.jpeg,.png"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M15 9h3M15 13h3M6 16c.5-1.5 1.7-2 3-2s2.5.5 3 2"/></svg></span><span><strong>Pièce d'identité du dirigeant</strong><span class="fname">Cliquer ou déposer</span></span></label>
+            <label class="drop"><input type="file" name="fichier_autre" accept=".pdf,.jpg,.jpeg,.png"><span class="ic"><svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span><span><strong>Autre document</strong><span class="fname">Équivalent local, statuts…</span></span></label>
+          </div>
+          <div class="recap" id="recap"></div>
+        </section>
+      </div>
+
+      <div class="form-nav">
+        <button type="button" class="btn btn-ghost js-only" id="prevBtn" style="visibility:hidden">← Retour</button>
+        <button type="button" class="btn btn-primary js-only" id="nextBtn">Continuer →</button>
+        <button type="submit" class="btn btn-primary btn-lg no-js-submit">Envoyer la candidature</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<script src="{% static 'js/partenaires.js' %}"></script>
+{% if not succes %}
+<script>
+(function () {
+  var form = document.getElementById('candForm');
+  var panes = form.querySelectorAll('.step-pane');
+  var steps = document.querySelectorAll('#stepper li');
+  var prev = document.getElementById('prevBtn'), next = document.getElementById('nextBtn');
+  var bar = document.getElementById('formProgress');
+  var current = 0, last = panes.length - 1, sending = false;
+
+  function show(i) {
+    current = i;
+    panes.forEach(function (p, k) { p.classList.toggle('active', k === i); });
+    steps.forEach(function (s, k) { s.classList.toggle('current', k === i); s.classList.toggle('done', k < i); });
+    bar.style.width = ((i + 1) / panes.length * 100) + '%';
+    prev.style.visibility = i === 0 ? 'hidden' : 'visible';
+    next.innerHTML = i === last ? 'Envoyer la candidature' : 'Continuer →';
+    if (i === last) recap();
+    var first = panes[i].querySelector('input:not([type=radio]):not([type=file]), textarea');
+    if (first && window.innerWidth > 900) first.focus({ preventScroll: true });
+    if (window.innerWidth <= 900) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function valid(i) {
+    var ok = true, firstBad = null;
+    panes[i].querySelectorAll('[required]').forEach(function (el) {
+      var f = el.closest('.field'), good;
+      if (el.type === 'radio') {
+        good = !!form.querySelector('input[name="' + el.name + '"]:checked');
+      } else { good = el.value.trim() !== '' && el.checkValidity(); }
+      if (f) f.classList.toggle('has-error', !good);
+      if (!good) { ok = false; firstBad = firstBad || el; }
+    });
+    // URLs optionnelles mais mal formées
+    panes[i].querySelectorAll('input[type=url], input[type=email]').forEach(function (el) {
+      if (el.value && !el.checkValidity()) { ok = false; firstBad = firstBad || el; el.closest('.field').classList.add('has-error'); }
+    });
+    if (!ok) {
+      if (firstBad.type === 'radio') window.menuToast('Choisissez un plan tarifaire');
+      else { firstBad.focus(); window.menuToast('Vérifiez les champs en rouge'); }
+    }
+    return ok;
+  }
+
+  next.addEventListener('click', function () {
+    if (!valid(current)) return;
+    if (current < last) { show(current + 1); return; }
+    for (var k = 0; k < last; k++) { if (!valid(k)) { show(k); return; } }
+    if (sending) return;
+    sending = true; next.disabled = true; next.innerHTML = '<span class="spinner"></span> Envoi…';
+    form.submit();
+  });
+  prev.addEventListener('click', function () { if (current > 0) show(current - 1); });
+  steps.forEach(function (s, k) { s.addEventListener('click', function () { if (k < current) show(k); }); });
+  form.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'file') { e.preventDefault(); next.click(); }
+  });
+  form.addEventListener('input', function (e) { var f = e.target.closest('.field'); if (f) f.classList.remove('has-error'); });
+
+  // Compteur du cas d'usage
+  var cas = document.getElementById('f-cas'), count = document.getElementById('casCount');
+  function upd() { count.textContent = cas.value.length; } cas.addEventListener('input', upd); upd();
+
+  // Dépôt de fichiers
+  form.querySelectorAll('.drop').forEach(function (d) {
+    var input = d.querySelector('input'), name = d.querySelector('.fname'), initial = name.textContent;
+    input.addEventListener('change', function () {
+      var f = input.files[0];
+      if (f && f.size > 10 * 1024 * 1024) { window.menuToast('Fichier trop volumineux (10 Mo max)'); input.value = ''; f = null; }
+      d.classList.toggle('filled', !!f);
+      name.textContent = f ? f.name + ' · ' + Math.max(1, Math.round(f.size / 1024)) + ' Ko' : initial;
+    });
+    ['dragenter', 'dragover'].forEach(function (ev) { d.addEventListener(ev, function () { d.classList.add('drag'); }); });
+    ['dragleave', 'drop'].forEach(function (ev) { d.addEventListener(ev, function () { d.classList.remove('drag'); }); });
+  });
+
+  function recap() {
+    var plan = form.querySelector('input[name=plan_souhaite]:checked');
+    var planName = plan ? plan.closest('.plan-opt').querySelector('.name').textContent : '—';
+    var nbDocs = Array.from(form.querySelectorAll('.drop input')).filter(function (i) { return i.files.length; }).length;
+    var esc = function (s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+    document.getElementById('recap').innerHTML =
+      '<div>Entreprise<strong>' + esc(form.nom_commercial.value || '—') + '</strong></div>' +
+      '<div>Contact<strong>' + esc(form.contact_email.value || '—') + '</strong></div>' +
+      '<div>Plan souhaité<strong>' + esc(planName) + '</strong></div>' +
+      '<div>Pièces jointes<strong>' + nbDocs + ' / 4</strong></div>';
+  }
+  form.addEventListener('change', function (e) { if (current === last) recap(); });
+
+  // Retour serveur avec erreurs : ouvrir la première étape incomplète.
+  var start = 0;
+  if (document.querySelector('.callout-danger')) {
+    for (var k = 0; k <= last; k++) {
+      var incomplet = Array.from(panes[k].querySelectorAll('[required]')).some(function (el) {
+        return el.type === 'radio' ? !form.querySelector('input[name="' + el.name + '"]:checked') : !el.value.trim();
+      });
+      if (incomplet) { start = k; break; }
+      start = k;
+    }
+  }
+  show(start);
+})();
+</script>
+{% endif %}
 </body>
 </html>

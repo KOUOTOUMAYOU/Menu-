@@ -197,10 +197,10 @@ REST_FRAMEWORK = {
 
 # ─── drf-spectacular (doc OpenAPI de l'API Partenaires) ─────────────────────
 SPECTACULAR_SETTINGS = {
-    'TITLE': 'EEUEZ Menu — API Partenaires',
+    'TITLE': 'Menu — API Partenaires',
     'DESCRIPTION': (
         "Catalogue restaurants et création de commandes pour les plateformes "
-        "tierces intégrées à EEUEZ Menu. Authentification par clé API + "
+        "tierces intégrées à Menu. Authentification par clé API + "
         "signature HMAC-SHA256 (voir /partenaires/documentation/)."
     ),
     'VERSION': '1.0.0',
@@ -255,14 +255,24 @@ CAMERPAY_PAYOUT_ENABLED = _env_bool('CAMERPAY_PAYOUT_ENABLED', False)
 
 # ─── Autres agrégateurs de paiement (activés depuis l'admin → Paiements) ──
 # Les secrets restent ICI (variables d'environnement), jamais en base.
+# CinetPay API v1 : clé (sk_test_… bac à sable / sk_live_… production) + mot
+# de passe API du panel. Un compte = un pays : CINETPAY_API_KEY_CI… pour les autres.
 CINETPAY_API_KEY = os.environ.get('CINETPAY_API_KEY', '')
-CINETPAY_SITE_ID = os.environ.get('CINETPAY_SITE_ID', '')
-CINETPAY_SECRET_KEY = os.environ.get('CINETPAY_SECRET_KEY', '')
+CINETPAY_API_PASSWORD = os.environ.get('CINETPAY_API_PASSWORD', '')
+CINETPAY_BASE_URL = os.environ.get('CINETPAY_BASE_URL', '')  # vide = déduite de la clé
+CINETPAY_PAYS = os.environ.get('CINETPAY_PAYS', 'CM')  # pays du compte de CINETPAY_API_KEY
+for _pays in ('CI', 'BF', 'ML', 'SN', 'TG', 'GN', 'CM', 'BJ', 'CD', 'NE'):
+    globals()[f'CINETPAY_API_KEY_{_pays}'] = os.environ.get(f'CINETPAY_API_KEY_{_pays}', '')
+    globals()[f'CINETPAY_API_PASSWORD_{_pays}'] = os.environ.get(f'CINETPAY_API_PASSWORD_{_pays}', '')
 CAMPAY_USERNAME = os.environ.get('CAMPAY_USERNAME', '')
 CAMPAY_PASSWORD = os.environ.get('CAMPAY_PASSWORD', '')
 CAMPAY_WEBHOOK_KEY = os.environ.get('CAMPAY_WEBHOOK_KEY', '')
+# Campay : démo https://demo.campay.net/api — production https://www.campay.net/api
 CAMPAY_BASE_URL = os.environ.get('CAMPAY_BASE_URL', 'https://demo.campay.net/api')
+# Jeton permanent (APP KEYS de l'app Campay) : remplace username/password si fourni
+CAMPAY_PERMANENT_TOKEN = os.environ.get('CAMPAY_PERMANENT_TOKEN', '')
 PAWAPAY_API_TOKEN = os.environ.get('PAWAPAY_API_TOKEN', '')
+# PawaPay v2 : bac à sable https://api.sandbox.pawapay.io — production https://api.pawapay.io
 PAWAPAY_BASE_URL = os.environ.get('PAWAPAY_BASE_URL', 'https://api.sandbox.pawapay.io')
 
 # ─── Partenaires API (KYB + authentification par clé signée HMAC) ──────────────

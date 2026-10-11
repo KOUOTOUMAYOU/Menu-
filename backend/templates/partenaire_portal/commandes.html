@@ -1,25 +1,47 @@
 {% extends 'partenaire_portal/base.html' %}
 {% block title %}Commandes{% endblock %}
+{% block mobile_title %}Commandes{% endblock %}
 {% block content %}
-<h1>Vos commandes</h1>
-<div class="card" style="padding:0;overflow-x:auto;">
+<div class="page-head anim-up">
+  <div><h1>Commandes</h1><p>{{ total }} commande{{ total|pluralize }} créée{{ total|pluralize }} via l'API · {{ montant_total|floatformat:"0g" }} F au total</p></div>
+  <form method="get" style="display:flex;gap:8px">
+    {% if statut_filtre %}<input type="hidden" name="statut" value="{{ statut_filtre }}">{% endif %}
+    <input class="input" type="search" name="q" value="{{ q }}" placeholder="Référence externe…" style="width:220px;padding:9px 12px">
+    <button class="btn btn-ghost btn-sm" type="submit">Rechercher</button>
+  </form>
+</div>
+
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px" class="anim-up d1">
+  <a href="?{% if q %}q={{ q|urlencode }}{% endif %}" class="btn btn-sm {% if not statut_filtre %}btn-primary{% else %}btn-ghost{% endif %}">Toutes <span class="muted" style="{% if not statut_filtre %}color:#fff{% endif %}">{{ total }}</span></a>
+  {% for s in statuts %}
+  <a href="?statut={{ s.code }}{% if q %}&q={{ q|urlencode }}{% endif %}" class="btn btn-sm {% if statut_filtre == s.code %}btn-primary{% else %}btn-ghost{% endif %}">{{ s.label }} <span class="muted" style="{% if statut_filtre == s.code %}color:#fff{% endif %}">{{ s.count }}</span></a>
+  {% endfor %}
+</div>
+
+<div class="card anim-up d2" style="padding:0;overflow:hidden">
   {% if commandes %}
-  <table>
-    <thead><tr><th>Réf. externe</th><th>Restaurant</th><th>Statut</th><th>Montant</th><th>Créée le</th></tr></thead>
+  <div style="overflow-x:auto"><table class="tbl">
+    <thead><tr><th>N°</th><th>Réf. externe</th><th>Restaurant</th><th>Mode</th><th>Statut</th><th style="text-align:right">Montant</th><th>Créée le</th></tr></thead>
     <tbody>
-      {% for c in commandes %}
+    {% for c in commandes %}
       <tr>
-        <td style="padding-left:16px;"><code>{{ c.reference_externe|default:"—" }}</code></td>
-        <td>{{ c.restaurant.nom|default:"—" }}</td>
-        <td>{{ c.get_statut_display }}</td>
-        <td>{{ c.montant_total }} F</td>
-        <td style="color:var(--txt2);">{{ c.created_at|date:"d/m/Y H:i" }}</td>
+        <td class="mono small">#{{ c.id }}</td>
+        <td><code class="inline">{{ c.reference_externe|default:"—" }}</code></td>
+        <td><strong>{{ c.restaurant.nom|default:"—" }}</strong></td>
+        <td class="small">{% if c.emporter %}🥡 À emporter{% if c.code_retrait %}<div class="xs muted">code {{ c.code_retrait }}</div>{% endif %}{% else %}🛵 Livraison{% endif %}</td>
+        <td>{% include 'partenaire_portal/_statut.html' with statut=c.statut label=c.get_statut_display %}</td>
+        <td style="text-align:right"><strong>{{ c.montant_total|floatformat:"0g" }} F</strong>{% if c.commission_partenaire %}<div class="xs muted">commission {{ c.commission_partenaire|floatformat:"0g" }} F</div>{% endif %}</td>
+        <td class="small" style="white-space:nowrap">{{ c.created_at|date:"d/m/Y H:i" }}</td>
       </tr>
-      {% endfor %}
+    {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   {% else %}
-  <p style="padding:20px;color:var(--txt2);">Aucune commande créée via l'API pour l'instant.</p>
+  <div class="empty"><svg viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/></svg>
+    <p>{% if q or statut_filtre %}Aucune commande pour ce filtre.{% else %}Aucune commande créée via l'API pour l'instant.{% endif %}</p>
+    {% if not q and not statut_filtre %}<a class="btn btn-ghost btn-sm" href="{% url 'partenaire-documentation' %}#ep-commande-creer" target="_blank">Créer votre première commande ↗</a>{% endif %}
+  </div>
   {% endif %}
 </div>
+{% if commandes|length == 200 %}<p class="xs muted" style="margin-top:10px">Affichage limité aux 200 plus récentes — affinez avec les filtres.</p>{% endif %}
 {% endblock %}

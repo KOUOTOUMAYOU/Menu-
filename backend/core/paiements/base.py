@@ -40,6 +40,10 @@ class ResultatLancement:
     # indisponible) : on peut alors basculer sur un autre. False si la
     # demande est invalide (numéro, montant…) : basculer ne servirait à rien.
     panne_agregateur: bool = False
+    # Secret propre à la transaction pour authentifier son webhook (CinetPay
+    # notify_token) : conservé dans le journal, jamais renvoyé au client.
+    jeton_notification: str = ''
+    reference_externe: str = ''  # identifiant envoyé à l'agrégateur pour cette tentative
     brut: dict = field(default_factory=dict)
 
 
@@ -51,6 +55,66 @@ class EvenementPaiement:
     statut: Optional[str]        # COMPLETE / ECHOUEE / REMBOURSEE / None (en cours)
     montant: Optional[str] = None
     brut: dict = field(default_factory=dict)
+
+
+# ─── Versements (retraits restaurants, paiements livreurs) ───
+VERSE = 'paye'          # argent reçu par le bénéficiaire
+EN_COURS = 'en_cours'   # accepté par l'agrégateur, résultat à venir
+ECHEC = 'echec'         # CERTAIN : aucun argent n'est parti
+INCERTAIN = 'incertain'  # on ne sait pas (délai dépassé, 5xx) : ne JAMAIS renvoyer ailleurs
+
+
+@dataclass
+class DemandeVersement:
+    reference: str              # PAYOUT-12 / PAYLIV-34 (notre objet)
+    reference_externe: str      # unique par tentative, envoyé à l'agrégateur (idempotence)
+    montant: int
+    devise: str
+    pays_code: str
+    operateur: str
+    telephone: str
+    beneficiaire: str = ''
+    motif: str = ''
+    url_notification: str = ''
+    # Remboursement d'un dépôt chez le même agrégateur (PawaPay /v2/refunds) :
+    # identifiant du dépôt d'origine ; vide = versement ordinaire.
+    depot_reference: str = ''
+
+
+@dataclass
+class ResultatVersement:
+    statut: str                  # VERSE / EN_COURS / ECHEC / INCERTAIN
+    provider_reference: str = ''
+    erreur: str = ''
+    # Sur ECHEC uniquement : un autre agrégateur pourrait-il réussir ?
+    # (solde insuffisant, panne, refus de service) — False si le numéro est faux.
+    basculer: bool = True
+    jeton_notification: str = ''
+    brut: dict = field(default_factory=dict)
+
+
+def demande_peut_etre_partie(exc):
+    """False seulement si l'on est SÛR que la requête n'a jamais atteint
+    l'agrégateur (connexion impossible). Un délai de lecture dépassé ou une
+    connexion coupée en cours de route : la demande a peut-être été traitée."""
+    import requests
+    if isinstance(exc, requests.ConnectTimeout):
+        return False
+    if isinstance(exc, requests.ConnectionError) and not isinstance(exc, requests.ReadTimeout):
+        texte = str(exc)
+        return not any(signe in texte for signe in (
+            'NewConnectionError', 'NameResolutionError', 'Failed to resolve', 'Connection refused',
+            'nodename nor servname', 'Name or service not known'))
+    return True
+
+
+class NotificationVersement(Exception):
+    """Levée par lire_webhook quand la notification concerne un VERSEMENT :
+    le webhook commun relit alors son statut chez l'agrégateur."""
+
+    def __init__(self, tentative):
+        super().__init__(tentative.reference)
+        self.tentative = tentative
 
 
 class WebhookInvalide(Exception):
@@ -74,6 +138,42 @@ class Adaptateur:
     def est_configure(self):
         from django.conf import settings
         return all(getattr(settings, v, '') for v in self.variables_env)
+
+    def est_configure_pour(self, pays_code):
+        """Identifiants présents pour ce pays (certains agrégateurs en ont un par pays)."""
+        return self.est_configure()
+
+    def etat_cles(self):
+        """[(variable, présente)] pour l'admin — jamais les valeurs."""
+        from django.conf import settings
+        return [(v, bool(getattr(settings, v, ''))) for v in self.variables_env]
+
+    def tester_connexion(self):
+        """[(libellé, ok, message)] — vérifie l'accès réel à l'API (bouton admin)."""
+        ok = self.est_configure()
+        return [('', ok, 'Clés présentes (pas de test réseau pour cet agrégateur).' if ok else 'Clés manquantes dans le .env.')]
+
+    def environnement(self):
+        """« Bac à sable » / « Production » si l'agrégateur le distingue."""
+        return ''
+
+    # ─── Versements ───
+    retraits = False  # l'agrégateur sait-il verser vers un compte Mobile Money ?
+
+    def nouvelle_reference_externe(self, reference):
+        """Identifiant unique d'une tentative de versement (lettres, chiffres, tirets, ≤ 30)."""
+        import secrets
+        return f'{reference}-{secrets.token_hex(3).upper()}'[-30:]
+
+    def retraits_possibles(self, pays_code):
+        return self.retraits and self.est_configure_pour(pays_code)
+
+    def verser(self, demande: 'DemandeVersement') -> 'ResultatVersement':
+        raise NotImplementedError
+
+    def verifier_versement(self, tentative) -> 'Optional[ResultatVersement]':
+        """Statut réel d'un versement (VERSE / ECHEC / EN_COURS), None si inconnu."""
+        return None
 
     def couvre(self, pays_code, operateur):
         ops = self.couverture.get(pays_code)

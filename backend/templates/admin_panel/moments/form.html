@@ -1,0 +1,339 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}{% if banniere %}Modifier{% else %}Nouvelle{% endif %} bannière horaire — Menu Admin{% endblock %}
+{% block topbar_title %}{% if banniere %}Modifier la bannière horaire{% else %}Nouvelle bannière horaire{% endif %}{% endblock %}
+
+{% block extra_css %}
+{% include 'admin_panel/moments/_rendu_css.html' %}
+<style>
+  .me-grille { display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:24px; align-items:start; }
+  @media (max-width: 1200px) { .me-grille { grid-template-columns:1fr; } .me-apercu { display:none; } }
+  .me-apercu { position:sticky; top:calc(var(--topbar-height, 64px) + 16px); }
+  .hint { color:var(--text-secondary); font-size:.78rem; margin:-4px 0 12px; }
+  .me-ligne { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:14px; }
+  .me-switch { display:flex; align-items:center; gap:8px; cursor:pointer; font-size:.86rem; color:var(--text-primary); }
+  .me-couleur { display:flex; align-items:center; gap:8px; }
+  .me-couleur input[type=color] { width:42px; height:38px; padding:2px; border-radius:10px; border:1px solid var(--border); background:var(--input-bg); cursor:pointer; flex-shrink:0; }
+  .me-couleur input[type=text] { font-family:ui-monospace,monospace; text-transform:uppercase; }
+  .seg { display:inline-flex; border:1px solid var(--border); border-radius:999px; padding:3px; gap:2px; flex-wrap:wrap; }
+  .seg label { padding:6px 14px; border-radius:999px; cursor:pointer; font-size:.8rem; color:var(--text-secondary); }
+  .seg input { display:none; }
+  .seg label:has(input:checked) { background:#f26a1b; color:#fff; }
+  .puces { display:flex; flex-wrap:wrap; gap:8px; }
+  .puce { display:flex; align-items:center; gap:8px; padding:9px 13px; border-radius:12px; border:1px solid var(--border); cursor:pointer; font-size:.82rem; color:var(--text-primary); transition:all .15s; }
+  .puce input { display:none; }
+  .puce:hover { border-color:rgba(242,106,27,.5); }
+  .puce:has(input:checked) { background:rgba(242,106,27,.14); border-color:#f26a1b; }
+  .puce svg { width:18px; height:18px; color:#f7a03b; }
+  .puce small { color:var(--text-secondary); font-size:.7rem; }
+  .presets { display:flex; gap:10px; flex-wrap:wrap; }
+  .preset { width:130px; border-radius:14px; overflow:hidden; border:1px solid var(--border); cursor:pointer; background:none; padding:0; text-align:left; transition:transform .15s, border-color .15s; }
+  .preset:hover { transform:translateY(-2px); border-color:#f26a1b; }
+  .preset .vis { height:62px; position:relative; }
+  .preset span { display:block; padding:7px 10px; font-size:.76rem; font-weight:700; color:var(--text-primary); }
+  .anims { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+  .anim-opt { border-radius:14px; overflow:hidden; border:2px solid var(--border); cursor:pointer; transition:border-color .15s, transform .15s; }
+  .anim-opt:hover { transform:translateY(-2px); }
+  .anim-opt input { display:none; }
+  .anim-opt:has(input:checked) { border-color:#f26a1b; box-shadow:0 0 0 4px rgba(242,106,27,.12); }
+  .anim-opt .vis { height:78px; position:relative; }
+  .anim-opt span { display:block; padding:7px 10px; font-size:.74rem; font-weight:700; color:var(--text-primary); }
+  .ic-grille { display:grid; grid-template-columns:repeat(auto-fill,minmax(54px,1fr)); gap:6px; max-height:180px; overflow-y:auto; padding:2px; }
+  .ic-opt { display:flex; align-items:center; justify-content:center; height:44px; border-radius:10px; border:1px solid var(--border); cursor:pointer; color:var(--text-secondary); }
+  .ic-opt input { display:none; }
+  .ic-opt svg { width:20px; height:20px; }
+  .ic-opt:has(input:checked) { background:rgba(242,106,27,.16); border-color:#f26a1b; color:#f7a03b; }
+  input[type=range] { width:100%; accent-color:#f26a1b; }
+  /* Aperçu téléphone */
+  .ap-titre { display:flex; align-items:center; gap:8px; font-size:.82rem; font-weight:700; color:var(--text-secondary); margin-bottom:10px; }
+  .ap-titre i { width:8px; height:8px; border-radius:50%; background:var(--accent-green); animation:apPing 1.6s infinite; }
+  @keyframes apPing { 0% { box-shadow:0 0 0 0 rgba(56,161,105,.6); } 100% { box-shadow:0 0 0 8px rgba(56,161,105,0); } }
+  .ap-tel { border-radius:40px; padding:10px; background:linear-gradient(145deg,#2a2f2c,#0d100e); box-shadow:0 26px 60px rgba(0,0,0,.35); }
+  .ap-ecran { border-radius:32px; overflow:hidden; background:#080c09; color:#f4f1ec; padding:30px 14px 22px; }
+  .ap-sec { font-size:.86rem; font-weight:800; margin:4px 2px 10px; display:flex; justify-content:space-between; }
+  .ap-sec small { color:#f26a1b; font-size:.7rem; }
+  .ap-cartes { display:flex; gap:10px; margin-bottom:16px; }
+  .ap-cartes i { flex:1; height:112px; border-radius:18px; background:rgba(255,255,255,.06); }
+  .ap-bas { height:60px; border-radius:16px; background:rgba(255,255,255,.04); margin-top:16px; }
+  .ap-etat { margin-top:12px; padding:12px 14px; border-radius:14px; background:var(--bg-card); border:1px solid var(--border); font-size:.8rem; color:var(--text-secondary); }
+  .ap-etat .lig { display:flex; justify-content:space-between; gap:10px; padding:3px 0; }
+  .ap-etat b { color:var(--text-primary); text-align:right; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="breadcrumb anim-fade-up">
+  <a href="{% url 'core:banniere_moment_list' %}">Bannières horaires</a>
+  <span class="breadcrumb-sep">›</span>
+  <span class="breadcrumb-current">{% if banniere %}Modifier{% else %}Nouvelle{% endif %}</span>
+</div>
+<div class="page-header anim-fade-up">
+  <h1 class="page-title">{% if banniere %}Modifier « {{ banniere.nom_interne }} »{% else %}Nouvelle bannière horaire{% endif %}</h1>
+</div>
+
+<div class="me-grille">
+<form method="post" enctype="multipart/form-data" id="meForm" style="min-width:0;">
+  {% csrf_token %}
+
+  <div class="glass-card" style="padding:24px 28px;">
+    <div class="section-title">Partir d'un modèle</div>
+    <p class="hint" style="margin-top:-6px;">Un clic remplit l'animation, les couleurs et les horaires — vous pouvez tout ajuster ensuite.</p>
+    <div class="presets" id="presets">
+      {% for p in presets %}
+      <button type="button" class="preset" data-preset="{{ p.cle }}"><div class="vis"></div><span>{{ p.nom }}</span></button>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="glass-card" style="padding:28px;margin-top:20px;">
+    <div class="section-title">1 · Moment et programmation</div>
+    <div class="form-group">
+      <label class="form-label">Nom interne (admin uniquement)</label>
+      <input type="text" name="nom_interne" class="input-field" maxlength="100" value="{{ banniere.nom_interne|default:'' }}" placeholder="Ex : Petit-déj semaine">
+    </div>
+    <label class="form-label" style="display:flex;justify-content:space-between;">
+      <span>Plats affichés au clic : moments de repas *</span>
+      <a href="{% url 'core:moment_list' %}" style="font-size:.78rem;">Gérer les moments →</a>
+    </label>
+    <div class="puces" style="margin-bottom:6px;">
+      {% for m in moments %}
+      <label class="puce"><input type="checkbox" name="moments" value="{{ m.pk }}" data-nom="{{ m.nom }}" {% if m.pk in moments_coches %}checked{% endif %}>
+        <i data-lucide="{{ m.icone|default:'clock' }}"></i>{{ m.nom }} <small>{{ m.nb_plats }} plat{{ m.nb_plats|pluralize }}</small>{% if not m.is_active %} <small>(inactif)</small>{% endif %}
+      </label>
+      {% empty %}<p class="hint">Aucun moment : <a href="{% url 'core:moment_list' %}">créez-en un</a>.</p>{% endfor %}
+    </div>
+    <p class="hint" style="margin:0 0 16px;">Les restaurants cochent les moments de chaque plat dans leur formulaire de plat.</p>
+
+    <div class="me-ligne">
+      <div class="form-group"><label class="form-label">De *</label><input type="time" name="heure_debut" class="input-field" required value="{{ banniere.heure_debut|time:'H:i' }}"></div>
+      <div class="form-group"><label class="form-label">À *</label><input type="time" name="heure_fin" class="input-field" required value="{{ banniere.heure_fin|time:'H:i' }}"></div>
+      <div class="form-group"><label class="form-label">Du (optionnel)</label><input type="date" name="date_debut" class="input-field" value="{{ banniere.date_debut|date:'Y-m-d' }}"></div>
+      <div class="form-group"><label class="form-label">Au (optionnel)</label><input type="date" name="date_fin" class="input-field" value="{{ banniere.date_fin|date:'Y-m-d' }}"></div>
+    </div>
+    <p class="hint" style="margin-top:-6px;">Heure du téléphone du client. Une fin avant le début = passe minuit (ex. 22h → 2h).</p>
+    <label class="form-label">Jours</label>
+    <div class="puces">
+      {% for num, jour in jours %}
+      <label class="puce"><input type="checkbox" name="jours" value="{{ num }}" {% if not banniere or not banniere.jours or num in banniere.jours %}checked{% endif %}>{{ jour }}</label>
+      {% endfor %}
+    </div>
+    <label class="me-switch" style="margin-top:16px;"><input type="checkbox" name="is_active" {% if not banniere or banniere.is_active %}checked{% endif %}> Bannière active</label>
+  </div>
+
+  <div class="glass-card" style="padding:28px;margin-top:20px;">
+    <div class="section-title">2 · Textes et bouton</div>
+    <div class="me-ligne">
+      <div class="form-group"><label class="form-label">Badge</label><input type="text" name="badge" class="input-field" maxlength="40" value="{{ banniere.badge|default:'' }}" placeholder="Ex : Bonjour !"></div>
+      <div class="form-group"><label class="form-label">Couleur du texte</label>
+        <div class="me-couleur"><input type="color" data-pour="texte_couleur"><input type="text" name="texte_couleur" class="input-field" maxlength="7" value="{{ banniere.texte_couleur|default:'#ffffff' }}"></div></div>
+    </div>
+    <div class="form-group"><label class="form-label">Titre *</label><input type="text" name="titre" class="input-field" maxlength="80" required value="{{ banniere.titre|default:'' }}" placeholder="Ex : Le petit-déj est servi ☀️"></div>
+    <div class="form-group"><label class="form-label">Sous-titre</label><input type="text" name="sous_titre" class="input-field" maxlength="160" value="{{ banniere.sous_titre|default:'' }}" placeholder="Ex : Beignets, café, omelettes livrés chauds"></div>
+    <label class="form-label">Icône du badge</label>
+    <input type="search" class="input-field" id="icRecherche" placeholder="Rechercher une icône…" style="margin-bottom:8px;">
+    <div class="ic-grille" id="icGrille">
+      <label class="ic-opt" title="Aucune" data-libelle="aucune"><input type="radio" name="icone" value="" {% if not banniere.icone %}checked{% endif %}>∅</label>
+      {% for cle, libelle in icones %}
+      <label class="ic-opt" title="{{ libelle }}" data-libelle="{{ libelle|lower }} {{ cle }}"><input type="radio" name="icone" value="{{ cle }}" {% if banniere.icone == cle %}checked{% endif %}><i data-lucide="{{ cle }}"></i></label>
+      {% endfor %}
+    </div>
+    <div class="me-ligne" style="margin-top:16px;">
+      <div class="form-group"><label class="form-label">Texte du bouton</label><input type="text" name="bouton_texte" class="input-field" maxlength="30" value="{{ banniere.bouton_texte|default:'Voir les plats' }}"></div>
+      <div class="form-group"><label class="form-label">Fond du bouton</label>
+        <div class="me-couleur"><input type="color" data-pour="bouton_fond_couleur"><input type="text" name="bouton_fond_couleur" class="input-field" maxlength="7" value="{{ banniere.bouton_fond_couleur|default:'#ffffff' }}"></div></div>
+      <div class="form-group"><label class="form-label">Texte du bouton</label>
+        <div class="me-couleur"><input type="color" data-pour="bouton_texte_couleur"><input type="text" name="bouton_texte_couleur" class="input-field" maxlength="7" value="{{ banniere.bouton_texte_couleur|default:'#f26a1b' }}"></div></div>
+    </div>
+  </div>
+
+  <div class="glass-card" style="padding:28px;margin-top:20px;">
+    <div class="section-title">3 · Fond</div>
+    <div class="seg" style="margin-bottom:16px;">
+      <label><input type="radio" name="fond_type" value="degrade" {% if not banniere or banniere.fond_type == 'degrade' %}checked{% endif %}>Dégradé</label>
+      <label><input type="radio" name="fond_type" value="couleur" {% if banniere.fond_type == 'couleur' %}checked{% endif %}>Couleur unie</label>
+      <label><input type="radio" name="fond_type" value="image" {% if banniere.fond_type == 'image' %}checked{% endif %}>Image</label>
+    </div>
+    <div id="bloc-image" class="form-group">
+      <label class="form-label">Image de fond (paysage, ex. 1200 × 500)</label>
+      {% if banniere.fond_image %}<img src="{{ banniere.fond_image.url }}" style="width:100%;max-height:120px;object-fit:cover;border-radius:12px;border:1px solid var(--border);margin-bottom:8px;">{% endif %}
+      <input type="file" name="fond_image" id="fond_image" accept="image/*" class="input-field" style="padding:8px;">
+    </div>
+    <div id="bloc-couleur" class="form-group"><label class="form-label">Couleur</label>
+      <div class="me-couleur"><input type="color" data-pour="fond_couleur"><input type="text" name="fond_couleur" class="input-field" maxlength="7" value="{{ banniere.fond_couleur|default:'#1f8a4c' }}"></div></div>
+    <div id="bloc-degrade" class="me-ligne">
+      <div class="form-group"><label class="form-label">Début du dégradé</label>
+        <div class="me-couleur"><input type="color" data-pour="fond_degrade_debut"><input type="text" name="fond_degrade_debut" class="input-field" maxlength="7" value="{{ banniere.fond_degrade_debut|default:'#f7891b' }}"></div></div>
+      <div class="form-group"><label class="form-label">Fin du dégradé</label>
+        <div class="me-couleur"><input type="color" data-pour="fond_degrade_fin"><input type="text" name="fond_degrade_fin" class="input-field" maxlength="7" value="{{ banniere.fond_degrade_fin|default:'#7d2a0d' }}"></div></div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Voile sombre pour la lisibilité : <span id="voileVal">{{ banniere.voile_opacite|default:35 }}</span> %</label>
+      <input type="range" name="voile_opacite" min="0" max="80" step="5" value="{{ banniere.voile_opacite|default:35 }}">
+    </div>
+  </div>
+
+  <div class="glass-card" style="padding:28px;margin-top:20px;">
+    <div class="section-title">4 · Animation</div>
+    <div class="anims" id="anims">
+      {% for val, lib in animations %}
+      <label class="anim-opt"><input type="radio" name="animation" value="{{ val }}" {% if banniere.animation == val or not banniere and val == 'lever_soleil' %}checked{% endif %}><div class="vis" data-anim="{{ val }}"></div><span>{{ lib }}</span></label>
+      {% endfor %}
+    </div>
+    <div class="me-ligne" style="margin-top:18px;">
+      <div class="form-group"><label class="form-label">Couleur principale (astre, particules)</label>
+        <div class="me-couleur"><input type="color" data-pour="anim_couleur_1"><input type="text" name="anim_couleur_1" class="input-field" maxlength="7" value="{{ banniere.anim_couleur_1|default:'#ffd166' }}"></div></div>
+      <div class="form-group"><label class="form-label">Couleur secondaire (rayons, étoiles, nuages)</label>
+        <div class="me-couleur"><input type="color" data-pour="anim_couleur_2"><input type="text" name="anim_couleur_2" class="input-field" maxlength="7" value="{{ banniere.anim_couleur_2|default:'#ffffff' }}"></div></div>
+    </div>
+    <div class="me-ligne">
+      <div class="form-group"><label class="form-label">Vitesse</label>
+        <div class="seg">
+          <label><input type="radio" name="anim_vitesse" value="lente" {% if banniere.anim_vitesse == 'lente' %}checked{% endif %}>Lente</label>
+          <label><input type="radio" name="anim_vitesse" value="normale" {% if not banniere or banniere.anim_vitesse == 'normale' %}checked{% endif %}>Normale</label>
+          <label><input type="radio" name="anim_vitesse" value="rapide" {% if banniere.anim_vitesse == 'rapide' %}checked{% endif %}>Rapide</label>
+        </div></div>
+      <div class="form-group"><label class="form-label">Position de l'astre / de la vapeur</label>
+        <div class="seg">
+          <label><input type="radio" name="anim_position" value="droite" {% if not banniere or banniere.anim_position == 'droite' %}checked{% endif %}>Droite</label>
+          <label><input type="radio" name="anim_position" value="gauche" {% if banniere.anim_position == 'gauche' %}checked{% endif %}>Gauche</label>
+        </div></div>
+      <div class="form-group"><label class="form-label">Densité (particules, étoiles) : <span id="intVal">{{ banniere.anim_intensite|default:2 }}</span>/3</label>
+        <input type="range" name="anim_intensite" min="1" max="3" step="1" value="{{ banniere.anim_intensite|default:2 }}"></div>
+    </div>
+  </div>
+
+  {% include 'admin_panel/_ciblage.html' with titre_ciblage='5 · Ciblage' objet_libelle='bannière' objet_pronom='elle' objet_cercle='à cette bannière' %}
+
+  <div style="display:flex;justify-content:flex-end;gap:12px;margin-top:20px;">
+    <a href="{% url 'core:banniere_moment_list' %}" class="btn btn-secondary">Annuler</a>
+    <button type="submit" class="btn btn-primary">Enregistrer la bannière</button>
+  </div>
+</form>
+
+<aside class="me-apercu" aria-label="Aperçu dans l'application">
+  <div class="ap-titre"><i></i> Aperçu sur l'accueil de l'app</div>
+  <div class="ap-tel"><div class="ap-ecran">
+    <div class="ap-sec">Pour vous <small>Tout voir</small></div>
+    <div class="ap-cartes"><i></i><i></i></div>
+    <div class="mb-rendu" id="apRendu"></div>
+    <div class="ap-bas"></div>
+  </div></div>
+  <div class="ap-etat">
+    <div class="lig"><span>Affichée</span><b id="apQuand"></b></div>
+    <div class="lig"><span>Au clic</span><b id="apMoments"></b></div>
+  </div>
+</aside>
+</div>
+
+{{ rendu_initial|json_script:"rendu-initial" }}
+{{ presets|json_script:"presets-donnees" }}
+{% endblock %}
+
+{% block extra_scripts_head %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>window.CARTO_API_KEY = '{{ carto_api_key|escapejs }}';</script>
+<script src="{% static 'js/cercle_map.js' %}"></script>
+<script src="{% static 'js/ciblage_form.js' %}"></script>
+<script src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.min.js"></script>
+<script src="{% static 'js/moment_anim.js' %}"></script>
+<script>
+(function () {
+  var form = document.getElementById('meForm');
+  var champ = function (n) { return form.querySelector('[name="' + n + '"]'); };
+  var coche = function (n) { var c = form.querySelector('[name="' + n + '"]:checked'); return c ? c.value : ''; };
+  var initial = JSON.parse(document.getElementById('rendu-initial').textContent) || {};
+  var presets = JSON.parse(document.getElementById('presets-donnees').textContent);
+  var imageUrl = initial.fond_image_url || '';
+  var JOURS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+  lucide.createIcons();
+
+  // ── Couleurs : pastille <-> champ texte ──
+  document.querySelectorAll('input[type=color][data-pour]').forEach(function (pastille) {
+    var texte = champ(pastille.dataset.pour);
+    var sync = function () { if (/^#[0-9a-f]{6}$/i.test(texte.value)) pastille.value = texte.value; };
+    sync();
+    pastille.addEventListener('input', function () { texte.value = pastille.value; maj(); });
+    texte.addEventListener('input', sync);
+    texte._sync = sync;
+  });
+
+  function donnees() {
+    return {
+      badge: champ('badge').value, titre: champ('titre').value, sous_titre: champ('sous_titre').value,
+      icone: coche('icone'), bouton_texte: champ('bouton_texte').value,
+      texte_couleur: champ('texte_couleur').value, bouton_fond_couleur: champ('bouton_fond_couleur').value,
+      bouton_texte_couleur: champ('bouton_texte_couleur').value,
+      fond_type: coche('fond_type'), fond_image_url: imageUrl, fond_couleur: champ('fond_couleur').value,
+      fond_degrade_debut: champ('fond_degrade_debut').value, fond_degrade_fin: champ('fond_degrade_fin').value,
+      voile_opacite: +champ('voile_opacite').value,
+      animation: coche('animation'), anim_couleur_1: champ('anim_couleur_1').value, anim_couleur_2: champ('anim_couleur_2').value,
+      anim_vitesse: coche('anim_vitesse'), anim_intensite: +champ('anim_intensite').value, anim_position: coche('anim_position'),
+      heure_debut: champ('heure_debut').value, heure_fin: champ('heure_fin').value,
+    };
+  }
+
+  // ── Vignettes d'animation (couleurs courantes) ──
+  function majVignettes(d) {
+    document.querySelectorAll('#anims .vis').forEach(function (v) {
+      v.style.background = d.fond_type === 'couleur' ? d.fond_couleur : 'linear-gradient(135deg,' + d.fond_degrade_debut + ',' + d.fond_degrade_fin + ')';
+      renderMomentAnim(v, { animation: v.dataset.anim, c1: d.anim_couleur_1, c2: d.anim_couleur_2, vitesse: d.anim_vitesse, intensite: d.anim_intensite, position: d.anim_position });
+    });
+  }
+  document.querySelectorAll('#presets .preset').forEach(function (b) {
+    var p = presets.filter(function (x) { return x.cle === b.dataset.preset; })[0];
+    var vis = b.querySelector('.vis');
+    vis.style.background = 'linear-gradient(135deg,' + p.fond_degrade_debut + ',' + p.fond_degrade_fin + ')';
+    renderMomentAnim(vis, { animation: p.animation, c1: p.anim_couleur_1, c2: p.anim_couleur_2, intensite: 2 });
+    b.addEventListener('click', function () {
+      ['anim_couleur_1', 'anim_couleur_2', 'fond_degrade_debut', 'fond_degrade_fin', 'heure_debut', 'heure_fin'].forEach(function (k) {
+        champ(k).value = p[k]; if (champ(k)._sync) champ(k)._sync();
+      });
+      form.querySelector('[name="animation"][value="' + p.animation + '"]').checked = true;
+      if (coche('fond_type') !== 'image') form.querySelector('[name="fond_type"][value="degrade"]').checked = true;
+      maj(true);
+    });
+  });
+
+  function majFond() {
+    var t = coche('fond_type');
+    document.getElementById('bloc-image').style.display = t === 'image' ? '' : 'none';
+    document.getElementById('bloc-couleur').style.display = t === 'couleur' ? '' : 'none';
+    document.getElementById('bloc-degrade').style.display = t === 'degrade' ? '' : 'none';
+  }
+
+  var dernierStyle = '', minuteur = null;
+  function maj(force) {
+    majFond();
+    document.getElementById('voileVal').textContent = champ('voile_opacite').value;
+    document.getElementById('intVal').textContent = champ('anim_intensite').value;
+    var d = donnees();
+    // Re-rendu léger (évite de relancer les animations à chaque frappe)
+    clearTimeout(minuteur);
+    minuteur = setTimeout(function () {
+      renderBanniereMoment(document.getElementById('apRendu'), d);
+      var style = [d.animation, d.anim_couleur_1, d.anim_couleur_2, d.anim_vitesse, d.anim_intensite, d.anim_position, d.fond_type, d.fond_couleur, d.fond_degrade_debut, d.fond_degrade_fin].join('|');
+      if (force || style !== dernierStyle) { majVignettes(d); dernierStyle = style; }
+    }, 150);
+    var jours = Array.prototype.map.call(form.querySelectorAll('[name="jours"]:checked'), function (c) { return JOURS[+c.value]; });
+    var quand = (d.heure_debut || '--:--') + ' → ' + (d.heure_fin || '--:--');
+    document.getElementById('apQuand').textContent = quand + ' · ' + (jours.length === 7 || !jours.length ? 'tous les jours' : jours.join(', '));
+    var moments = Array.prototype.map.call(form.querySelectorAll('[name="moments"]:checked'), function (c) { return c.dataset.nom; });
+    document.getElementById('apMoments').textContent = moments.length ? 'plats ' + moments.join(', ') : '⚠️ aucun moment choisi';
+  }
+
+  champ('fond_image') && champ('fond_image').addEventListener('change', function () {
+    if (this.files[0]) { imageUrl = URL.createObjectURL(this.files[0]); maj(); }
+  });
+  document.getElementById('icRecherche').addEventListener('input', function () {
+    var q = this.value.trim().toLowerCase();
+    document.querySelectorAll('#icGrille .ic-opt').forEach(function (o) { o.style.display = !q || o.dataset.libelle.indexOf(q) !== -1 ? '' : 'none'; });
+  });
+  form.addEventListener('input', function () { maj(); });
+  form.addEventListener('change', function () { maj(); });
+  maj(true);
+})();
+</script>
+{% endblock %}

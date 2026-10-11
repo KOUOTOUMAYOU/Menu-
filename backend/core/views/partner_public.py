@@ -5,11 +5,13 @@
 #  via une intégration technique. Aucun compte, aucune clé requise.
 # ═══════════════════════════════════════════════════════════
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.shortcuts import render
+from django.utils import timezone
 
 from core.models import DocumentKYB, Partenaire
 from core.models_partenaire import PLANS, valider_document_kyb
@@ -25,15 +27,22 @@ CHAMPS_DOCUMENTS = {
 LIMITE_PAR_HEURE = 5
 
 
+def _contexte(request, **extra):
+    # `?plan=business` (liens « Choisir ce plan » de la documentation)
+    # pré-sélectionne la carte correspondante.
+    plan_initial = request.GET.get('plan', '')
+    return {'plans': PLANS, 'plan_initial': plan_initial if plan_initial in PLANS else '', **extra}
+
+
 def partenaire_candidature(request):
     if request.method != 'POST':
-        return render(request, 'partenaires/candidature.html', {})
+        return render(request, 'partenaires/candidature.html', _contexte(request))
 
     cache_key = f"partenaire-candidature:{request.META.get('REMOTE_ADDR', 'inconnue')}"
     tentatives = cache.get(cache_key, 0)
     if tentatives >= LIMITE_PAR_HEURE:
         messages.error(request, "Trop de candidatures envoyées récemment depuis cette adresse. Réessayez plus tard.")
-        return render(request, 'partenaires/candidature.html', {'donnees': request.POST})
+        return render(request, 'partenaires/candidature.html', _contexte(request, donnees=request.POST))
 
     donnees = {
         'nom_commercial': request.POST.get('nom_commercial', '').strip(),
@@ -49,6 +58,7 @@ def partenaire_candidature(request):
         'contact_telephone': request.POST.get('contact_telephone', '').strip(),
         'adresse': request.POST.get('adresse', '').strip(),
         'description_cas_usage': request.POST.get('description_cas_usage', '').strip(),
+        'plan_souhaite': request.POST.get('plan_souhaite', '').strip(),
     }
 
     erreurs = []
@@ -56,6 +66,8 @@ def partenaire_candidature(request):
         if not donnees[champ]:
             erreurs.append("Merci de compléter tous les champs obligatoires (*).")
             break
+    if donnees['plan_souhaite'] not in PLANS:
+        erreurs.append("Merci de choisir le plan tarifaire souhaité.")
 
     fichiers_valides = {}
     for champ, type_document in CHAMPS_DOCUMENTS.items():
@@ -73,19 +85,32 @@ def partenaire_candidature(request):
     if erreurs:
         for e in erreurs:
             messages.error(request, e)
-        return render(request, 'partenaires/candidature.html', {'donnees': donnees})
+        return render(request, 'partenaires/candidature.html', _contexte(request, donnees=donnees))
 
     with transaction.atomic():
-        partenaire = Partenaire.objects.create(**donnees)
+        partenaire = Partenaire.objects.create(**donnees, plan_souhaite_le=timezone.now())
         for type_document, fichier in fichiers_valides.items():
             DocumentKYB.objects.create(partenaire=partenaire, type_document=type_document, fichier=fichier)
 
     email_candidature_recue(partenaire)
 
-    return render(request, 'partenaires/candidature.html', {'succes': True})
+    return render(request, 'partenaires/candidature.html', _contexte(request, succes=True, partenaire=partenaire))
 
 
 def documentation(request):
     """Doc développeur publique de l'API Partenaires — auth HMAC, endpoints,
-    webhooks, plans. Pas de compte/clé requis pour la consulter."""
-    return render(request, 'partenaires/documentation.html', {'plans': PLANS})
+    webhooks, plans. Pas de compte/clé requis pour la consulter.
+
+    Débits, tolérance d'horodatage et URL de base sont lus dans les réglages
+    plutôt que recopiés dans le gabarit : la doc ne peut pas diverger du
+    comportement réel."""
+    debits = settings.REST_FRAMEWORK.get('DEFAULT_THROTTLE_RATES', {})
+    return render(request, 'partenaires/documentation.html', {
+        'plans': PLANS,
+        'base_url': settings.APP_BASE_URL.rstrip('/'),
+        'debit_catalogue': debits.get('partner_catalog') or '120/min',
+        'debit_commandes': debits.get('partner_orders') or '30/min',
+        'debit_candidature': debits.get('partner_apply') or '5/hour',
+        'tolerance_minutes': settings.PARTNER_REQUEST_TIMESTAMP_TOLERANCE // 60,
+        'webhook_timeout': settings.PARTNER_WEBHOOK_TIMEOUT,
+    })

@@ -13,6 +13,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { Search, SlidersHorizontal, Bell, Sun, Moon } from 'lucide-react-native';
 import { Brand, Radius, hexToRgba } from '../../constants/theme';
 import { useApp } from '../../context/AppContext';
+import { SectionBannieresMoments } from '../../components/moments/BannieresMoments';
 import { ScreenBg } from '../../components/ScreenBg';
 import { LogoMark } from '../../components/Logo';
 import {
@@ -200,6 +201,9 @@ export default function HomeScreen() {
               <DishCarousel dishes={forYou.slice(0, 10)} />
             </>
           )}
+
+          {/* Bannières horaires animées (petit-déj le matin, dîner le soir…) */}
+          <SectionBannieresMoments />
 
         </>
   ), [colors, mode, firstName, categories, forYou, positionUsed, bannieres, dataLoading, router]);

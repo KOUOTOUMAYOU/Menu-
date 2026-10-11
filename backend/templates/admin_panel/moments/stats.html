@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% block title %}Statistiques — {{ banniere.nom_interne }} — Menu Admin{% endblock %}
+{% block topbar_title %}Statistiques de la bannière{% endblock %}
+
+{% block content %}
+<div class="breadcrumb anim-fade-up">
+  <a href="{% url 'core:banniere_moment_list' %}">Bannières horaires</a>
+  <span class="breadcrumb-sep">›</span>
+  <span class="breadcrumb-current">{{ banniere.nom_interne }}</span>
+</div>
+<div class="page-header anim-fade-up">
+  <div>
+    <h1 class="page-title">{{ banniere.nom_interne }}</h1>
+    <p class="page-subtitle">{{ banniere.heure_debut|time:'H\hi' }} – {{ banniere.heure_fin|time:'H\hi' }} · {{ nb_jours }} derniers jours</p>
+  </div>
+  <div style="margin-left:auto;display:flex;gap:8px;">
+    <a href="?jours=7" class="btn {% if nb_jours == 7 %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">7 j</a>
+    <a href="?jours=30" class="btn {% if nb_jours == 30 %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">30 j</a>
+    <a href="?jours=90" class="btn {% if nb_jours == 90 %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">90 j</a>
+    <a href="{% url 'core:banniere_moment_edit' banniere.pk %}" class="btn btn-secondary btn-sm">Modifier</a>
+  </div>
+</div>
+
+<div class="kpi-grid" style="margin-bottom:20px;">
+  <div class="kpi-card" style="--kpi-color:var(--accent-green);--kpi-bg:var(--accent-green-dim);--kpi-glow:var(--glow-green);">
+    <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></div>
+    <div class="kpi-value">{{ total_aff }}</div><div class="kpi-label">Affichages</div><div class="kpi-sub">une fois par client et par ouverture de l'app</div>
+  </div>
+  <div class="kpi-card" style="--kpi-color:var(--accent-orange);--kpi-bg:var(--accent-orange-dim);--kpi-glow:var(--glow-orange);">
+    <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="m9 9 5 12 1.8-5.2L21 14Z"/><path d="M7.2 2.2 8 5.1"/><path d="m5.1 8-2.9-.8"/><path d="M14 4.1 12 6"/><path d="m6 12-1.9 2"/></svg></div>
+    <div class="kpi-value">{{ total_clics }}</div><div class="kpi-label">Clics</div><div class="kpi-sub">ouvertures de la page des plats</div>
+  </div>
+  <div class="kpi-card" style="--kpi-color:var(--accent-amber);--kpi-bg:var(--accent-amber-dim);--kpi-glow:var(--glow-amber);">
+    <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg></div>
+    <div class="kpi-value">{{ taux }} %</div><div class="kpi-label">Taux de clic</div><div class="kpi-sub">clics / affichages</div>
+  </div>
+</div>
+
+<div class="chart-card">
+  <div class="chart-card-header"><div>
+    <div class="chart-title">Affichages et clics par jour</div>
+    <div class="chart-subtitle">{{ nb_jours }} derniers jours</div>
+  </div></div>
+  <div class="chart-container" style="height:300px;"><canvas id="chStats" role="img" aria-label="Affichages et clics par jour"></canvas></div>
+</div>
+{{ serie|json_script:"serie" }}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  if (typeof Chart === 'undefined') return;
+  var serie = JSON.parse(document.getElementById('serie').textContent);
+  var css = getComputedStyle(document.documentElement);
+  var encre = (css.getPropertyValue('--text-secondary') || '#9CA3AF').trim();
+  var grille = (css.getPropertyValue('--border') || 'rgba(255,255,255,.08)').trim();
+  var barre = { borderRadius: 4, borderSkipped: 'start', maxBarThickness: 22 };
+  new Chart(document.getElementById('chStats'), {
+    type: 'bar',
+    data: {
+      labels: serie.map(function (s) { return s.jour; }),
+      datasets: [
+        Object.assign({ label: 'Affichages', data: serie.map(function (s) { return s.affichages; }), backgroundColor: '#38A169' }, barre),
+        Object.assign({ label: 'Clics', data: serie.map(function (s) { return s.clics; }), backgroundColor: '#E8591C' }, barre),
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'top', align: 'end', labels: { color: encre, usePointStyle: true, boxWidth: 10 } },
+        tooltip: { backgroundColor: 'rgba(17,17,24,.95)', padding: 10, cornerRadius: 8,
+          callbacks: { footer: function (items) { var a = items[0].parsed.y, c = items[1] ? items[1].parsed.y : 0; return a ? 'Taux de clic : ' + (100 * c / a).toFixed(1) + ' %' : ''; } } },
+      },
+      scales: {
+        x: { grid: { display: false }, border: { display: false }, ticks: { color: encre, maxRotation: 0, autoSkip: true } },
+        y: { beginAtZero: true, grid: { color: grille }, border: { display: false }, ticks: { color: encre, precision: 0 } },
+      },
+    },
+  });
+})();
+</script>
+{% endblock %}

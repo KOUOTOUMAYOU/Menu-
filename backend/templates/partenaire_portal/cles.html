@@ -1,52 +1,81 @@
 {% extends 'partenaire_portal/base.html' %}
 {% block title %}Clés API{% endblock %}
+{% block mobile_title %}Clés API{% endblock %}
 {% block content %}
-<h1>Vos identifiants API</h1>
-
-<div class="card">
-  {% if credentials %}
-  <table>
-    <thead><tr><th>Clé</th><th>Environnement</th><th>Statut</th><th>Dernière utilisation</th><th></th></tr></thead>
-    <tbody>
-      {% for c in credentials %}
-      <tr>
-        <td><code>{{ c.api_key }}</code></td>
-        <td>{{ c.get_environnement_display }}</td>
-        <td>{% if c.statut == 'active' %}<span class="badge green">Active</span>{% else %}<span class="badge gray">Révoquée</span>{% endif %}</td>
-        <td style="color:var(--txt2);">{{ c.derniere_utilisation|date:"d/m/Y H:i"|default:"jamais" }}</td>
-        <td>
-          {% if c.statut == 'active' %}
-          <form method="post" onsubmit="return confirm('Révoquer cette clé ? Toute intégration qui l\'utilise cessera de fonctionner.');">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="revoquer">
-            <input type="hidden" name="credential_id" value="{{ c.pk }}">
-            <button type="submit" class="danger">Révoquer</button>
-          </form>
-          {% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p style="color:var(--txt2);">Aucun identifiant émis pour l'instant.</p>
-  {% endif %}
+<div class="page-head anim-up">
+  <div><h1>Clés API</h1><p>Identifiants utilisés pour signer vos requêtes. Le secret n'est affiché qu'à l'émission.</p></div>
+  <a href="{% url 'partenaire-documentation' %}#authentification" target="_blank" class="btn btn-ghost btn-sm">Comment signer ? ↗</a>
 </div>
 
-<div class="card">
-  <h3>Émettre un nouvel identifiant</h3>
-  <form method="post" class="row">
-    {% csrf_token %}
-    <input type="hidden" name="action" value="emettre">
-    <div class="field" style="flex:1;">
-      <label>Environnement</label>
-      <select name="environnement">
-        <option value="sandbox">Sandbox</option>
-        <option value="live">Live</option>
-      </select>
+<div class="grid-main">
+  <div class="stack">
+    <div class="card anim-up d1" style="padding:0;overflow:hidden">
+      <div style="padding:20px 22px 6px"><h3 class="card-title">Vos identifiants</h3></div>
+      {% if credentials %}
+      <div style="overflow-x:auto"><table class="tbl">
+        <thead><tr><th>Clé</th><th>Env.</th><th>Usage du mois</th><th>Dernier appel</th><th></th></tr></thead>
+        <tbody>
+        {% for row in credentials %}{% with c=row.obj %}
+          <tr{% if c.statut != 'active' %} style="opacity:.55"{% endif %}>
+            <td>
+              <div style="display:flex;align-items:center;gap:6px"><code class="inline" style="white-space:nowrap">{{ c.api_key|slice:":20" }}…</code>
+                <button class="copy-btn" data-copy="{{ c.api_key }}" title="Copier la clé complète" style="background:var(--bg3);border-color:var(--border2);color:var(--txt2);padding:4px 7px"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></div>
+              <div class="xs muted" style="margin-top:4px">Créée le {{ c.created_at|date:"d/m/Y" }} · {% if c.statut == 'active' %}<span style="color:#4ADE80">active</span>{% else %}révoquée{% if c.revoked_at %} le {{ c.revoked_at|date:"d/m/Y" }}{% endif %}{% endif %}</div>
+            </td>
+            <td><span class="pill-env {{ c.environnement }}">{{ c.environnement }}</span></td>
+            <td style="min-width:130px"><strong>{{ row.usage|floatformat:"0g" }}</strong>{% if quota %}<div class="progress {% if row.pourcentage >= 80 %}warn{% endif %}" style="height:5px;margin-top:6px"><span style="width:{{ row.pourcentage }}%"></span></div>{% endif %}</td>
+            <td class="small">{{ c.derniere_utilisation|date:"d/m/Y H:i"|default:"jamais" }}</td>
+            <td style="text-align:right">
+              {% if c.statut == 'active' %}
+              <form method="post" onsubmit="return confirm('Révoquer {{ c.api_key }} ?\n\nToute intégration qui l\'utilise cessera immédiatement de fonctionner.');">
+                {% csrf_token %}<input type="hidden" name="action" value="revoquer"><input type="hidden" name="credential_id" value="{{ c.pk }}">
+                <button type="submit" class="btn btn-danger btn-sm">Révoquer</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endwith %}{% endfor %}
+        </tbody>
+      </table></div>
+      {% else %}
+      <div class="empty"><svg viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg><p>Aucun identifiant émis pour l'instant.<br><span class="small">Commencez par une clé sandbox →</span></p></div>
+      {% endif %}
     </div>
-    <button type="submit">Émettre</button>
-  </form>
-  <p style="font-size:.78rem;color:var(--txt2);margin-top:10px;">Le secret n'est affiché qu'une seule fois, juste après l'émission — notez-le immédiatement, il ne sera plus jamais visible.</p>
+  </div>
+
+  <div class="stack">
+    <div class="card anim-up d2">
+      <h3 class="card-title">Émettre un identifiant</h3>
+      <p class="card-sub">Une clé + un secret de signature. Vous pouvez en avoir plusieurs actives (rotation sans coupure).</p>
+      <form method="post" id="emitForm">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="emettre">
+        <div style="display:grid;gap:10px;margin-bottom:16px">
+          <label class="env-opt" style="display:flex;gap:12px;align-items:flex-start;border:1.5px solid var(--border2);border-radius:14px;padding:12px 14px;cursor:pointer">
+            <input type="radio" name="environnement" value="sandbox" checked style="margin-top:4px;accent-color:var(--accent)">
+            <span><strong>Sandbox</strong> <span class="pill-env sandbox">pk_sandbox_</span><br><span class="xs muted">Développement et tests</span></span>
+          </label>
+          <label class="env-opt" style="display:flex;gap:12px;align-items:flex-start;border:1.5px solid var(--border2);border-radius:14px;padding:12px 14px;{% if plan_config.environnement_live %}cursor:pointer{% else %}opacity:.5;cursor:not-allowed{% endif %}">
+            <input type="radio" name="environnement" value="live" {% if not plan_config.environnement_live %}disabled{% endif %} style="margin-top:4px;accent-color:var(--accent)">
+            <span><strong>Live</strong> <span class="pill-env live">pk_live_</span><br><span class="xs muted">{% if plan_config.environnement_live %}Production — commandes réelles{% else %}Non inclus dans le plan {{ plan_config.label }} — <a href="{% url 'partner_portal:plan' %}">changer de plan</a>{% endif %}</span></span>
+          </label>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="emitBtn">Générer l'identifiant</button>
+      </form>
+    </div>
+    <div class="callout callout-warn anim-up d3" style="margin:0"><svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <p>Le secret ne doit jamais apparaître dans une application mobile ou un site front-end : signez uniquement depuis votre serveur.</p></div>
+  </div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll('.env-opt input').forEach(function (r) {
+  function paint() { document.querySelectorAll('.env-opt').forEach(function (l) { var i = l.querySelector('input'); l.style.borderColor = i.checked ? 'var(--accent)' : ''; l.style.boxShadow = i.checked ? '0 0 0 4px var(--accent-soft)' : ''; }); }
+  r.addEventListener('change', paint); paint();
+});
+document.getElementById('emitForm').addEventListener('submit', function () {
+  var b = document.getElementById('emitBtn'); b.disabled = true; b.innerHTML = '<span class="spinner"></span> Génération…';
+});
+</script>
 {% endblock %}

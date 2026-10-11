@@ -133,6 +133,7 @@ class PlatSerializer(serializers.ModelSerializer):
     elements_inclus = serializers.SerializerMethodField()
     prix_client = serializers.SerializerMethodField()
     est_favori = serializers.SerializerMethodField()
+    moments = serializers.SerializerMethodField()
 
     class Meta:
         model = Plat
@@ -142,9 +143,13 @@ class PlatSerializer(serializers.ModelSerializer):
             'nom', 'description', 'prix', 'prix_client', 'frais_livraison', 'image', 'images', 'flou',
             'groupes_complements', 'elements_inclus', 'is_available', 'is_popular',
             'allergies', 'ingredients', 'composition', 'note', 'nombre_notes', 'ma_note',
-            'nombre_commandes', 'nombre_likes', 'est_favori', 'created_at',
+            'nombre_commandes', 'nombre_likes', 'est_favori', 'moments', 'created_at',
         ]
         read_only_fields = ['restaurant']
+
+    def get_moments(self, obj):
+        # Moments de repas (bannières horaires) ; préchargés par precharger_plats
+        return [m.pk for m in obj.moments.all()]
 
     def get_prix_client(self, obj):
         # Prix réellement affiché et payé par le client (base + pourcentage plateforme)

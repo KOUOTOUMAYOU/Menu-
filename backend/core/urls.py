@@ -1,10 +1,13 @@
 from django.urls import path
 from core.views import auth, dashboard, restaurants, users, dishes, finances, deliveries, reviews, logs, map_view
 from core.views import publications_admin, bannieres, categories_admin, cuisine_ws, paiements_admin
+from core.views import remboursements_admin
 from core.views import resto_ws, livreur_ws
 from core.views import livreurs_admin
 from core.views import partenaires_admin
 from core.views import qualite
+from core.views import collecte_admin
+from core.views import moments_admin
 
 app_name = 'core'
 
@@ -56,6 +59,10 @@ urlpatterns = [
     path('paiements/referentiels/', paiements_admin.referentiels, name='paiements_referentiels'),
     path('paiements/journal/', paiements_admin.journal, name='paiements_journal'),
     path('alertes/', paiements_admin.alertes_index, name='alertes'),
+    path('remboursements/', remboursements_admin.remboursements_index, name='remboursements'),
+    path('remboursements/nouveau/', remboursements_admin.remboursement_nouveau, name='remboursement_nouveau'),
+    path('remboursements/<int:pk>/', remboursements_admin.remboursement_detail, name='remboursement_detail'),
+    path('remboursements/<int:pk>/action/', remboursements_admin.remboursement_action, name='remboursement_action'),
     path('bannieres/', bannieres.banniere_list, name='banniere_list'),
     path('bannieres/nouvelle/', bannieres.banniere_form, name='banniere_create'),
     path('bannieres/<int:pk>/', bannieres.banniere_form, name='banniere_edit'),
@@ -67,6 +74,25 @@ urlpatterns = [
     path('bannieres/zones/nouvelle/', bannieres.zone_form, name='zone_create'),
     path('bannieres/zones/<int:pk>/', bannieres.zone_form, name='zone_edit'),
     path('bannieres/zones/<int:pk>/supprimer/', bannieres.zone_delete, name='zone_delete'),
+    # Bannières horaires animées & moments de repas
+    path('moments/', moments_admin.banniere_moment_list, name='banniere_moment_list'),
+    path('moments/nouvelle/', moments_admin.banniere_moment_form, name='banniere_moment_create'),
+    path('moments/<int:pk>/', moments_admin.banniere_moment_form, name='banniere_moment_edit'),
+    path('moments/<int:pk>/toggle/', moments_admin.banniere_moment_toggle, name='banniere_moment_toggle'),
+    path('moments/<int:pk>/monter/', moments_admin.banniere_moment_move, {'direction': 'up'}, name='banniere_moment_up'),
+    path('moments/<int:pk>/descendre/', moments_admin.banniere_moment_move, {'direction': 'down'}, name='banniere_moment_down'),
+    path('moments/<int:pk>/supprimer/', moments_admin.banniere_moment_delete, name='banniere_moment_delete'),
+    path('moments/<int:pk>/statistiques/', moments_admin.banniere_moment_stats, name='banniere_moment_stats'),
+    path('moments/liste/', moments_admin.moment_list, name='moment_list'),
+    # Formulaires de collecte de données
+    path('collecte/', collecte_admin.formulaire_list, name='formulaire_list'),
+    path('collecte/nouveau/', collecte_admin.formulaire_form, name='formulaire_create'),
+    path('collecte/<int:pk>/', collecte_admin.formulaire_form, name='formulaire_edit'),
+    path('collecte/<int:pk>/toggle/', collecte_admin.formulaire_toggle, name='formulaire_toggle'),
+    path('collecte/<int:pk>/supprimer/', collecte_admin.formulaire_delete, name='formulaire_delete'),
+    path('collecte/<int:pk>/analytique/', collecte_admin.formulaire_analytique, name='formulaire_analytique'),
+    path('collecte/<int:pk>/reponses/', collecte_admin.formulaire_reponses, name='formulaire_reponses'),
+    path('collecte/<int:pk>/export.csv', collecte_admin.formulaire_export_csv, name='formulaire_export_csv'),
 
     # Finances
     path('finances/', finances.finances_view, name='finances'),

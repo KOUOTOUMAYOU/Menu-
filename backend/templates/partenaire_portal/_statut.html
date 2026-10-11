@@ -1,0 +1,1 @@
+{% if statut == 'livree' or statut == 'recuperee' %}<span class="badge badge-green">{{ label }}</span>{% elif statut == 'refusee' or statut == 'annulee' %}<span class="badge badge-red">{{ label }}</span>{% elif statut == 'en_attente' %}<span class="badge badge-amber">{{ label }}</span>{% else %}<span class="badge badge-blue">{{ label }}</span>{% endif %}

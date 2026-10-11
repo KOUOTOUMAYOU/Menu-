@@ -28,6 +28,21 @@ class EstLivreur(permissions.BasePermission):
         )
 
 
+class EstClient(permissions.BasePermission):
+    """Réservé aux comptes clients."""
+
+    message = 'Action réservée aux clients.'
+
+    def has_permission(self, request, view):
+        utilisateur = request.user
+        return bool(
+            utilisateur
+            and utilisateur.is_authenticated
+            and utilisateur.is_active
+            and getattr(utilisateur, 'role', None) == 'client'
+        )
+
+
 class EstRestaurant(permissions.BasePermission):
     """Réservé aux comptes restaurant."""
 
@@ -62,7 +77,7 @@ class AutoriseEcritureCommandes(permissions.BasePermission):
     """En plus d'EstPartenaireActif : le PLAN du partenaire doit inclure la
     création de commandes (le plan Découverte est catalogue seul)."""
 
-    message = "Votre plan n'inclut pas la création de commandes — passez au plan Business."
+    message = "Votre plan n'inclut pas la création de commandes — passez au plan Croissance ou supérieur."
 
     def has_permission(self, request, view):
         partenaire = getattr(request, 'partenaire', None)

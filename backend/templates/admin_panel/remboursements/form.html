@@ -1,0 +1,121 @@
+{% extends 'base.html' %}
+{% block title %}Rembourser {{ src.reference }} — Menu Admin{% endblock %}
+{% block topbar_title %}Nouveau remboursement{% endblock %}
+{% block extra_css %}{% include 'admin_panel/paiements/_css.html' %}{% include 'admin_panel/remboursements/_css.html' %}{% endblock %}
+
+{% block content %}
+<div class="breadcrumb anim-fade-up">
+  <a href="{% url 'core:remboursements' %}">Remboursements</a><span class="breadcrumb-sep">›</span>
+  <span class="breadcrumb-current">{{ src.reference }}</span>
+</div>
+<div class="page-header anim-fade-up"><h1 class="page-title">Rembourser le client</h1></div>
+
+<div class="rb-grille">
+  <form method="post" class="glass-card rb-carte anim-fade-up" id="formRemb"
+        data-confirmer="Envoyer ce remboursement au client ? L'argent partira immédiatement et ne pourra pas être récupéré.">
+    {% csrf_token %}
+    <input type="hidden" name="reference" value="{{ src.reference }}">
+
+    {% if src.mode_prevu == 'api' %}
+      <div class="rb-bandeau api">✅ Paiement encaissé par <b>{{ nom_agregateur }}</b> : vrai remboursement de la transaction d'origine. L'argent retourne <b>au numéro qui a payé</b>.</div>
+    {% else %}
+      <div class="rb-bandeau versement">ℹ️ {{ nom_agregateur }} ne propose pas de remboursement : l'argent est <b>versé sur le compte Mobile Money du client</b> par les <a href="{% url 'core:paiements' %}?sens=retrait#routes">routes de retrait</a>. Vérifiez le numéro.</div>
+    {% endif %}
+
+    <div class="grid-2" style="gap:16px;margin-top:18px;">
+      <div class="form-group">
+        <label class="form-label">Montant à rembourser *</label>
+        <input type="number" name="montant" id="rMontant" class="input-field" min="1" max="{{ src.restant }}" value="{{ v.montant }}" required>
+        <div class="py-aide" style="margin-top:5px;">Maximum {{ src.restant }} {{ src.devise }}.
+          <a href="#" data-montant="{{ src.restant }}">Tout</a>{% if src.restant > 1 %} · <a href="#" data-montant="{% widthratio src.restant 2 1 %}">Moitié</a>{% endif %}</div>
+      </div>
+      {% if src.mode_prevu != 'api' %}
+      <div class="form-group">
+        <label class="form-label">Numéro Mobile Money du client *</label>
+        <input type="tel" name="telephone" class="input-field" value="{{ v.telephone }}" placeholder="6XX XX XX XX" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Opérateur *</label>
+        <select name="operateur" class="input-field" required>
+          {% for o in operateurs %}<option value="{{ o.code }}" {% if v.operateur == o.code or v.operateur == 'mtn_money' and o.code == 'mtn_momo' %}selected{% endif %}>{{ o.nom }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="form-group" style="margin-top:6px;">
+      <label class="form-label">Qui supporte ce remboursement ? *</label>
+      <div class="rb-choix">
+        <label><input type="radio" name="imputation" value="plateforme" {% if v.imputation == 'plateforme' %}checked{% endif %}><b>🏢 La plateforme</b><small>Le solde du restaurant n'est pas touché.</small></label>
+        <label><input type="radio" name="imputation" value="restaurant" {% if v.imputation == 'restaurant' %}checked{% endif %}><b>🍽️ Le restaurant</b><small>Tout le montant est déduit de ses gains.</small></label>
+        <label><input type="radio" name="imputation" value="partage" {% if v.imputation == 'partage' %}checked{% endif %}><b>⚖️ Partagé</b><small>Une partie est déduite de ses gains.</small></label>
+      </div>
+    </div>
+    <div class="grid-2" style="gap:16px;" id="rbResto">
+      <div class="form-group">
+        <label class="form-label">Restaurant concerné</label>
+        <select name="restaurant" class="input-field">
+          {% for r, c in src.restaurants %}<option value="{{ r.pk }}" {% if v.restaurant|stringformat:"s" == r.pk|stringformat:"s" %}selected{% endif %}>{{ r.nom }}{% if c %} — commande #{{ c }}{% endif %}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-group" id="rbPart">
+        <label class="form-label">Part à la charge du restaurant</label>
+        <input type="number" name="part_restaurant" class="input-field" min="1" value="{{ v.part_restaurant }}" placeholder="Ex. 1000">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">Motif du remboursement *</label>
+      <textarea name="motif" class="input-field" rows="4" minlength="10" required placeholder="Ex. Commande livrée incomplète : boisson manquante, confirmé par le restaurant le 10/10.">{{ v.motif }}</textarea>
+      <div class="py-aide" style="margin-top:5px;">Conservé dans le journal d'audit.</div>
+    </div>
+
+    {% if src.restant %}
+    <button class="btn btn-primary" style="width:100%;justify-content:center;padding:13px;">Rembourser <span id="rbLibelle">{{ v.montant }}</span> {{ src.devise }}</button>
+    {% else %}
+    <div class="rb-bandeau alerte">Ce paiement a déjà été entièrement remboursé.</div><span id="rbLibelle" hidden></span>
+    {% endif %}
+  </form>
+
+  <div style="display:flex;flex-direction:column;gap:16px;">
+    <div class="glass-card rb-carte">
+      <h3>Paiement d'origine</h3>
+      <div class="rb-ligne"><span>Référence</span><b><code>{{ src.reference }}</code></b></div>
+      <div class="rb-ligne"><span>Type</span><b>{% if src.objet == 'groupe' %}Panier multi-restaurants{% elif src.objet == 'reservation' %}Réservation{% else %}Commande{% endif %}</b></div>
+      <div class="rb-ligne"><span>Client</span><b>{{ src.client.get_full_name|default:src.client.email|default:"—" }}</b></div>
+      <div class="rb-ligne"><span>Date</span><b>{{ src.date|date:"d/m/Y H:i" }}</b></div>
+      <div class="rb-ligne"><span>Encaissé via</span><b>{{ nom_agregateur }}{% if src.operateur %} · {{ src.operateur }}{% endif %}</b></div>
+      <div class="rb-ligne"><span>Payé</span><b>{{ src.montant_paye }} {{ src.devise }}</b></div>
+      <div class="rb-ligne"><span>Déjà remboursé</span><b>{{ src.deja_rembourse }} {{ src.devise }}</b></div>
+      <div class="rb-ligne"><span>Remboursable</span><b style="color:#38A169;">{{ src.restant }} {{ src.devise }}</b></div>
+    </div>
+    {% if historique %}
+    <div class="glass-card rb-carte">
+      <h3>Remboursements précédents</h3>
+      {% for r in historique %}
+      <div class="rb-ligne"><span><a href="{% url 'core:remboursement_detail' r.pk %}">{{ r.reference }}</a> · {{ r.created_at|date:"d/m" }}</span><b>{{ r.montant|floatformat:0 }} F · {% include 'admin_panel/remboursements/_statut.html' %}</b></div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% include 'admin_panel/publications/_confirmation.html' %}
+{% include 'admin_panel/publications/_moderation_css.html' %}
+<script>
+(function () {
+  var f = document.getElementById('formRemb'), m = document.getElementById('rMontant'), lib = document.getElementById('rbLibelle');
+  function maj() {
+    var imp = (f.querySelector('input[name=imputation]:checked') || {}).value;
+    document.getElementById('rbResto').style.display = imp === 'plateforme' ? 'none' : '';
+    document.getElementById('rbPart').style.display = imp === 'partage' ? '' : 'none';
+    lib.textContent = m.value || '0';
+  }
+  f.addEventListener('change', maj); m.addEventListener('input', maj);
+  document.querySelectorAll('[data-montant]').forEach(function (a) {
+    a.addEventListener('click', function (e) { e.preventDefault(); m.value = a.dataset.montant; maj(); });
+  });
+  maj();
+})();
+</script>
+{% endblock %}

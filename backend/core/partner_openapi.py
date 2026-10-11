@@ -20,12 +20,12 @@ class PartnerHmacAuthScheme(OpenApiAuthenticationExtension):
         return {
             'type': 'apiKey',
             'in': 'header',
-            'name': 'X-EEUEZ-Key',
+            'name': 'X-Menu-Key',
             'description': (
                 "Authentification par clé + signature HMAC-SHA256. En plus de "
-                "X-EEUEZ-Key, CHAQUE requête doit aussi inclure X-EEUEZ-Timestamp "
-                "(epoch secondes) et X-EEUEZ-Signature "
+                "X-Menu-Key, CHAQUE requête doit aussi inclure X-Menu-Timestamp "
+                "(epoch secondes) et X-Menu-Signature "
                 "(HMAC-SHA256(secret, \"timestamp|method|full_path|sha256(body)\")). "
-                "Recette complète et exemples : /partenaires/documentation/#auth"
+                "Recette complète et exemples : /partenaires/documentation/#authentification"
             ),
         }

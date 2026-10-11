@@ -1,5 +1,6 @@
 """Filet de sécurité des paiements : interroge les agrégateurs pour les
-paiements restés « en attente » (webhook perdu, retard réseau) et applique
+paiements — et les VERSEMENTS aux restaurants / livreurs — restés « en
+attente » (webhook perdu, retard réseau, réponse jamais reçue) et applique
 le résultat définitif. À lancer toutes les 5 minutes (cron / planificateur) :
 
     python manage.py verifier_paiements
@@ -14,6 +15,7 @@ from django.utils import timezone
 from core.models import TentativePaiement
 from core.paiements import alertes
 from core.paiements.traitement import verifier_tentative
+from core.paiements.versements import verifier_tentative_versement
 
 AGE_MINIMUM = timedelta(minutes=3)      # laisse au webhook le temps d'arriver
 AGE_MAXIMUM = timedelta(hours=48)       # au-delà, l'opérateur a abandonné
@@ -27,14 +29,23 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         maintenant = timezone.now()
-        a_verifier = (
+        en_attente = (
             TentativePaiement.objects
             .filter(statut='en_attente', created_at__lte=maintenant - AGE_MINIMUM,
                     created_at__gte=maintenant - AGE_MAXIMUM)
-            .exclude(provider_reference='')
             .filter(Q(derniere_verification__isnull=True) | Q(derniere_verification__lte=maintenant - INTERVALLE))
-            .order_by('created_at')[:LOT_MAX]
+            .order_by('created_at')
         )
+        # Versements : même sans référence agrégateur (réponse perdue), on
+        # retrouve le versement par notre identifiant externe.
+        versements = {'verifies': 0, 'verses': 0, 'echoues': 0}
+        for tentative in en_attente.filter(sens='retrait')[:LOT_MAX]:
+            statut = verifier_tentative_versement(tentative)
+            versements['verifies'] += 1
+            versements['verses'] += statut == 'paye'
+            versements['echoues'] += statut == 'echec'
+
+        a_verifier = en_attente.filter(sens='encaissement').exclude(provider_reference='')[:LOT_MAX]
         bilan = {'verifies': 0, 'confirmes': 0, 'echoues': 0}
         for tentative in a_verifier:
             statut = verifier_tentative(tentative)
@@ -44,8 +55,20 @@ class Command(BaseCommand):
             elif statut in ('echouee', 'remboursee'):
                 bilan['echoues'] += 1
 
+        versements_bloques = TentativePaiement.objects.filter(
+            sens='retrait', statut='en_attente', created_at__lte=maintenant - SEUIL_ALERTE,
+            created_at__gte=maintenant - AGE_MAXIMUM,
+        ).count()
+        if versements_bloques:
+            alertes.alerter(
+                titre=f'{versements_bloques} versement(s) sans résultat depuis plus de 45 min',
+                message="Restaurants / livreurs : l'agrégateur n'a pas confirmé ces versements. Vérifiez son tableau de bord avant toute relance.",
+                niveau='critique', details={'versements_bloques': versements_bloques},
+                cle_anti_rafale='versements-bloques',
+            )
+
         bloques = TentativePaiement.objects.filter(
-            statut='en_attente', created_at__lte=maintenant - SEUIL_ALERTE,
+            sens='encaissement', statut='en_attente', created_at__lte=maintenant - SEUIL_ALERTE,
             created_at__gte=maintenant - AGE_MAXIMUM,
         ).exclude(provider_reference='').count()
         if bloques:
@@ -56,5 +79,7 @@ class Command(BaseCommand):
                 cle_anti_rafale='paiements-bloques',
             )
         self.stdout.write(self.style.SUCCESS(
-            f"{bilan['verifies']} vérifié(s) · {bilan['confirmes']} confirmé(s) · {bilan['echoues']} échoué(s) · {bloques} bloqué(s)"
+            f"Encaissements : {bilan['verifies']} vérifié(s) · {bilan['confirmes']} confirmé(s) · "
+            f"{bilan['echoues']} échoué(s) · {bloques} bloqué(s) — Versements : {versements['verifies']} vérifié(s) · "
+            f"{versements['verses']} versé(s) · {versements['echoues']} échoué(s) · {versements_bloques} bloqué(s)"
         ))

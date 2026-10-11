@@ -111,23 +111,37 @@ class Banniere(models.Model):
 
     @property
     def a_un_cercle(self):
-        return None not in (self.cercle_lat, self.cercle_lon, self.cercle_rayon_km)
+        return a_un_cercle(self)
 
     def correspond(self, pays='', ville='', lat=None, lon=None, zones=None):
         """La bannière doit-elle être montrée à ce client ?
         `zones` : zones déjà préchargées (évite une requête par bannière)."""
-        zones = list(self.cible_zones.all()) if zones is None else zones
-        if not (self.cible_pays or self.cible_villes or zones or self.a_un_cercle):
-            return True  # aucun ciblage : partout
-        if pays and pays.upper() in self.cible_pays:
+        return ciblage_correspond(self, pays, ville, lat, lon, zones)
+
+
+# ─── Ciblage géographique partagé (bannières, formulaires de collecte…) ──
+# Tout objet portant cible_pays, cible_villes, cible_zones et cercle_* peut
+# s'en servir.
+def a_un_cercle(obj):
+    return None not in (obj.cercle_lat, obj.cercle_lon, obj.cercle_rayon_km)
+
+
+def ciblage_correspond(obj, pays='', ville='', lat=None, lon=None, zones=None):
+    """Aucun critère = visible partout. Sinon, il suffit que le client
+    corresponde à AU MOINS UN critère : pays, ville, zone ou cercle."""
+    zones = list(obj.cible_zones.all()) if zones is None else zones
+    cercle = a_un_cercle(obj)
+    if not (obj.cible_pays or obj.cible_villes or zones or cercle):
+        return True  # aucun ciblage : partout
+    if pays and pays.upper() in obj.cible_pays:
+        return True
+    if ville:
+        v = normaliser_ville(ville)
+        if any(normaliser_ville(c) == v for c in obj.cible_villes):
             return True
-        if ville:
-            v = normaliser_ville(ville)
-            if any(normaliser_ville(c) == v for c in self.cible_villes):
-                return True
-        if lat is not None and lon is not None:
-            if self.a_un_cercle and est_dans_le_rayon(self.cercle_lat, self.cercle_lon, lat, lon, self.cercle_rayon_km):
-                return True
-            if any(z.contient(lat, lon) for z in zones):
-                return True
-        return False
+    if lat is not None and lon is not None:
+        if cercle and est_dans_le_rayon(obj.cercle_lat, obj.cercle_lon, lat, lon, obj.cercle_rayon_km):
+            return True
+        if any(z.contient(lat, lon) for z in zones):
+            return True
+    return False

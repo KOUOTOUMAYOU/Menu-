@@ -41,7 +41,7 @@ from .checkout_groupe import (
     RestaurantExclu, mode_paiement_app,
 )
 from .paiements import routeur as routeur_paiement, traitement as traitement_paiement
-from .paiements.base import WebhookInvalide
+from .paiements.base import NotificationVersement, WebhookInvalide
 from .paiements.registre import adaptateur as adaptateur_paiement
 from . import fidelite
 from .compte import supprimer_compte_client, SuppressionImpossible
@@ -466,6 +466,17 @@ class ClientCommandeViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         return Commande.objects.filter(client=self.request.user).order_by('-created_at')
 
+    def retrieve(self, request, *args, **kwargs):
+        # L'app interroge la commande après le paiement : si elle attend
+        # encore, on vérifie chez l'agrégateur sans attendre le webhook.
+        commande = self.get_object()
+        if not commande.paiement_confirme:
+            reference = (commande.transactions.filter(type='paiement_client', statut='en_attente')
+                         .exclude(reference='').values_list('reference', flat=True).first())
+            if reference and traitement_paiement.verifier_en_direct(reference):
+                commande.refresh_from_db()
+        return Response(self.get_serializer(commande).data)
+
     @transaction.atomic
     def create(self, request, *args, **kwargs):
         """Création d'une commande (un seul restaurant).
@@ -798,6 +809,10 @@ def detail_groupe(request, groupe_id):
     mais ici `paiement_confirme` porte sur TOUTES les commandes du groupe.
     """
     groupe = get_object_or_404(CommandeGroupe, pk=groupe_id, client=request.user)
+    paiement = getattr(groupe, 'paiement', None)
+    if paiement and paiement.statut == 'en_attente' and paiement.reference:
+        if traitement_paiement.verifier_en_direct(paiement.reference):
+            groupe = CommandeGroupe.objects.get(pk=groupe.pk)
     return Response(CommandeGroupeSerializer(groupe, context={'request': request}).data)
 
 
@@ -1230,8 +1245,18 @@ def _webhook_paiement(request, code):
         return HttpResponse('Agrégateur inconnu', status=404)
     try:
         evenement = ad.lire_webhook(request)
+    except NotificationVersement as notif:
+        # Versement (retrait / livreur) : authentifié par l'adaptateur, statut relu chez l'agrégateur
+        from .paiements.versements import verifier_tentative_versement
+        try:
+            verifier_tentative_versement(notif.tentative)
+        except Exception:
+            logger.exception('Webhook %s : versement %s non traité.', code, notif.tentative.reference)
+            return HttpResponse('Erreur interne', status=500)
+        return ad.reponse_webhook()
     except WebhookInvalide as exc:
-        logger.warning('Webhook %s refusé : %s', code, exc)
+        if exc.code_http >= 400:  # < 400 : simple test d'accessibilité de l'URL
+            logger.warning('Webhook %s refusé : %s', code, exc)
         return HttpResponse(str(exc), status=exc.code_http)
     try:
         reponse = traitement_paiement.appliquer(evenement, code)
@@ -1338,7 +1363,7 @@ def camerpay_return(request):
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Paiement réussi — EEUEZ</title>
+  <title>Paiement réussi — Menu</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { min-height: 100vh; display: flex; flex-direction: column; align-items: center;
@@ -1364,7 +1389,7 @@ def camerpay_return(request):
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Paiement en cours — EEUEZ</title>
+  <title>Paiement en cours — Menu</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { min-height: 100vh; display: flex; flex-direction: column; align-items: center;
@@ -1399,7 +1424,7 @@ def camerpay_failed(request):
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Paiement échoué — EEUEZ</title>
+  <title>Paiement échoué — Menu</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { min-height: 100vh; display: flex; flex-direction: column; align-items: center;

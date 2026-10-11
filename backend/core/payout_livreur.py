@@ -11,7 +11,7 @@
 from django.db import transaction
 from django.utils import timezone
 
-from .payout import get_payout_provider, OPERATEUR_CAMERPAY
+from .payout import get_payout_provider, verser_par_agregateur, OPERATEUR_CAMERPAY
 
 
 def verser_si_seuil_atteint(livreur):
@@ -60,15 +60,23 @@ def declencher_paiement_livreur(livreur, *, auto=True):
             numero=livreur.paiement_numero, auto=auto,
         )
 
-    provider = get_payout_provider()
+    from .paiements.routeur import pays_code_de
     reference = f'PAYLIV-{paiement.pk}'
-    result = provider.send(
-        phone=paiement.numero,
-        amount=int(paiement.montant),
-        operator=OPERATEUR_CAMERPAY.get(operateur, ''),
-        reference=reference,
-        reason=f'Gains livreur #{livreur.pk}',
+    result, code = verser_par_agregateur(
+        objet='paiement_livreur', reference=reference, montant=int(paiement.montant),
+        pays_code=pays_code_de(getattr(livreur, 'pays', '')), ville=getattr(livreur, 'ville', '') or '',
+        mode=operateur, telephone=paiement.numero,
+        beneficiaire=livreur.get_full_name() or livreur.email, motif=f'Gains livreur MENU #{livreur.pk}',
     )
+    if result is None:  # aucune route de retrait : décaissement historique (manuel / CamerPay)
+        result = get_payout_provider().send(
+            phone=paiement.numero,
+            amount=int(paiement.montant),
+            operator=OPERATEUR_CAMERPAY.get(operateur, ''),
+            reference=reference,
+            reason=f'Gains livreur #{livreur.pk}',
+        )
+    paiement.agregateur = code or ''
 
     paiement.payout_reference = result.reference or reference
     paiement.payout_message = (result.message or '')[:250]
@@ -80,7 +88,7 @@ def declencher_paiement_livreur(livreur, *, auto=True):
     else:  # 'echec' — on annule la demande pour ne pas geler le solde
         paiement.statut = 'refuse'
         paiement.processed_at = timezone.now()
-    paiement.save(update_fields=['statut', 'processed_at', 'payout_reference', 'payout_message'])
+    paiement.save(update_fields=['statut', 'processed_at', 'payout_reference', 'payout_message', 'agregateur'])
 
     _notifier(livreur, paiement)
     return paiement

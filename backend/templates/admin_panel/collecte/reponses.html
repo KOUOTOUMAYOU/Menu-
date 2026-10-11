@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+{% block title %}Réponses — {{ formulaire.titre }} — Menu Admin{% endblock %}
+{% block topbar_title %}Réponses du formulaire{% endblock %}
+
+{% block extra_css %}
+<style>
+  .rp-filtres { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:18px; }
+  .rp-filtres select { width:auto; min-width:170px; }
+  .rp-table { width:100%; border-collapse:collapse; font-size:.85rem; }
+  .rp-table th { text-align:left; font-size:.7rem; text-transform:uppercase; letter-spacing:.05em; color:var(--text-secondary); padding:10px 12px; border-bottom:1px solid var(--border); }
+  .rp-table td { padding:12px; border-bottom:1px solid var(--border); color:var(--text-primary); vertical-align:top; }
+  .rp-ligne { cursor:pointer; transition:background .15s; }
+  .rp-ligne:hover { background:var(--bg-card-hover); }
+  .rp-ligne .fleche { display:inline-block; transition:transform .2s; color:var(--text-secondary); }
+  .rp-ligne.ouverte .fleche { transform:rotate(90deg); }
+  .rp-detail { display:none; }
+  .rp-detail.ouverte { display:table-row; }
+  .rp-detail td { background:var(--bg-card); padding:14px 18px; }
+  .rp-qr { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:6px 20px; }
+  .rp-qr dt { color:var(--text-secondary); font-size:.78rem; }
+  .rp-qr dd { margin:0 0 6px; font-weight:600; }
+  @media (max-width: 800px) { .rp-qr { grid-template-columns:1fr; } }
+  .rp-email { color:var(--text-secondary); font-size:.76rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="breadcrumb anim-fade-up">
+  <a href="{% url 'core:formulaire_list' %}">Collecte de données</a>
+  <span class="breadcrumb-sep">›</span>
+  <a href="{% url 'core:formulaire_analytique' formulaire.pk %}">{{ formulaire.titre }}</a>
+  <span class="breadcrumb-sep">›</span>
+  <span class="breadcrumb-current">Réponses</span>
+</div>
+<div class="page-header anim-fade-up">
+  <div>
+    <h1 class="page-title">Réponses</h1>
+    <p class="page-subtitle">{{ page.paginator.count }} client{{ page.paginator.count|pluralize }} — « Non intéressé » = popup fermé sans répondre</p>
+  </div>
+  <div style="margin-left:auto;display:flex;gap:10px;">
+    <a href="{% url 'core:formulaire_analytique' formulaire.pk %}" class="btn btn-secondary">📊 Analytique</a>
+    <a href="{% url 'core:formulaire_export_csv' formulaire.pk %}?pays={{ filtre_pays }}&ville={{ filtre_ville|urlencode }}" class="btn btn-secondary">⬇ Export CSV</a>
+  </div>
+</div>
+
+<form method="get" class="rp-filtres">
+  <select name="statut" class="input-field input-select" onchange="this.form.submit()">
+    <option value="">Tous les statuts</option>
+    <option value="complete" {% if filtre_statut == 'complete' %}selected{% endif %}>Complété</option>
+    <option value="non_interesse" {% if filtre_statut == 'non_interesse' %}selected{% endif %}>Non intéressé</option>
+  </select>
+  <select name="pays" class="input-field input-select" onchange="this.form.submit()">
+    <option value="">Tous les pays</option>
+    {% for p in pays_dispo %}<option value="{{ p.code }}" {% if p.code == filtre_pays %}selected{% endif %}>{{ p.nom }}</option>{% endfor %}
+  </select>
+  <select name="ville" class="input-field input-select" onchange="this.form.submit()">
+    <option value="">Toutes les villes</option>
+    {% for v in villes_dispo %}<option value="{{ v }}" {% if v == filtre_ville %}selected{% endif %}>{{ v }}</option>{% endfor %}
+  </select>
+  {% if filtre_pays or filtre_ville or filtre_statut %}<a href="?" class="btn btn-secondary btn-sm">Réinitialiser</a>{% endif %}
+</form>
+
+<div class="glass-card" style="padding:0;overflow:hidden;">
+  <div class="table-scroll">
+  <table class="rp-table">
+    <thead><tr><th style="width:28px;"></th><th>Client</th><th>Ville</th><th>Date</th><th>Statut</th></tr></thead>
+    <tbody>
+      {% for s in page %}
+      <tr class="rp-ligne" data-cible="rp-{{ s.pk }}">
+        <td><span class="fleche">›</span></td>
+        <td>{{ s.user.get_full_name|default:s.user.username }}<div class="rp-email">{{ s.user.email }}</div></td>
+        <td>{{ s.ville|default:"—" }}{% if s.pays_code %} <span class="rp-email">({{ s.pays_code }})</span>{% endif %}</td>
+        <td>{{ s.updated_at|date:"d/m/Y H:i" }}</td>
+        <td>
+          {% if s.statut == 'complete' %}<span class="badge badge-green">Complété</span>
+          {% else %}<span class="badge badge-amber">Non intéressé</span>{% if s.nb_fermetures > 1 %} <span class="rp-email">×{{ s.nb_fermetures }}</span>{% endif %}{% endif %}
+        </td>
+      </tr>
+      <tr class="rp-detail" id="rp-{{ s.pk }}">
+        <td></td>
+        <td colspan="4">
+          {% if s.statut == 'complete' %}
+          <dl class="rp-qr">{% for texte, valeur in s.lignes %}<dt>{{ texte }}</dt><dd>{{ valeur }}</dd>{% endfor %}</dl>
+          {% else %}
+          <span style="color:var(--text-secondary);">Ce client a fermé le formulaire sans répondre — Non intéressé.</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" style="text-align:center;padding:40px;color:var(--text-secondary);">Aucune réponse pour ces critères.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+{% if page.has_other_pages %}
+<div class="pagination" style="margin-top:16px;">
+  {% if page.has_previous %}<a class="page-link" href="?page={{ page.previous_page_number }}&statut={{ filtre_statut }}&pays={{ filtre_pays }}&ville={{ filtre_ville|urlencode }}">‹</a>{% endif %}
+  <span class="page-link" style="pointer-events:none;">{{ page.number }} / {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="page-link" href="?page={{ page.next_page_number }}&statut={{ filtre_statut }}&pays={{ filtre_pays }}&ville={{ filtre_ville|urlencode }}">›</a>{% endif %}
+</div>
+{% endif %}
+
+<script>
+document.querySelectorAll('.rp-ligne').forEach(function (tr) {
+  tr.addEventListener('click', function () {
+    tr.classList.toggle('ouverte');
+    document.getElementById(tr.dataset.cible).classList.toggle('ouverte');
+  });
+});
+</script>
+{% endblock %}

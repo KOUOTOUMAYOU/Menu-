@@ -16,10 +16,12 @@
 </div>
 
 <div class="glass-card anim-fade-up" style="padding:14px 18px;margin-bottom:16px;border-left:3px solid {% if payout_auto %}var(--accent-green){% else %}var(--accent-amber){% endif %};">
-  {% if payout_auto %}
+  {% if routes_retrait %}
+    <strong style="color:var(--accent-green);">Versement automatique par agrégateur</strong> — « Verser » envoie l'argent selon les <a href="{% url 'core:paiements' %}?sens=retrait#routes">routes de retrait</a> ({{ routes_retrait|join:", " }}). Le statut « Payé » est posé automatiquement dès que l'agrégateur confirme.
+  {% elif payout_auto %}
     <strong style="color:var(--accent-green);">Décaissement automatique activé</strong> — « Approuver » envoie l'argent via CamerPay.
   {% else %}
-    <strong style="color:var(--accent-amber);">Décaissement manuel</strong> — « Approuver » marque la demande comme validée&nbsp;; effectuez ensuite le virement mobile money à la main, puis marquez « Payé ». (Activez <code>CAMERPAY_PAYOUT_ENABLED</code> pour l'automatiser.)
+    <strong style="color:var(--accent-amber);">Décaissement manuel</strong> — « Approuver » marque la demande comme validée&nbsp;; effectuez ensuite le virement mobile money à la main, puis marquez « Payé ». (Pour l'automatiser, créez des <a href="{% url 'core:paiements' %}?sens=retrait#routes">routes de retrait</a>.)
   {% endif %}
 </div>
 
@@ -41,7 +43,7 @@
         <td>{{ r.get_mode_paiement_display }}</td>
         <td>
           <span class="badge badge-{{ r.statut }}">{{ r.get_statut_display }}</span>
-          {% if r.payout_message %}<div style="font-size:0.72rem;color:var(--text-muted);margin-top:3px;">{{ r.payout_message }}</div>{% endif %}
+          {% if r.payout_message %}<div style="font-size:0.72rem;color:var(--text-muted);margin-top:3px;">{% if r.agregateur %}<b>{{ r.agregateur }}</b> · {% endif %}{{ r.payout_message }}</div>{% endif %}
         </td>
         <td style="font-size:0.82rem;">{{ r.created_at|date:'d M Y · H:i' }}</td>
         <td>
@@ -50,7 +52,7 @@
             <form method="post" style="display:inline;">{% csrf_token %}
               <input type="hidden" name="retrait_id" value="{{ r.pk }}">
               <input type="hidden" name="action" value="approuver">
-              <button class="btn btn-primary btn-sm">{% if payout_auto %}Verser{% else %}Approuver{% endif %}</button>
+              <button class="btn btn-primary btn-sm">{% if payout_auto or routes_retrait %}Verser{% else %}Approuver{% endif %}</button>
             </form>
             <form method="post" style="display:inline;" onsubmit="return confirm('Refuser ce retrait ?');">{% csrf_token %}
               <input type="hidden" name="retrait_id" value="{{ r.pk }}">

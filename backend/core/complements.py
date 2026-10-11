@@ -25,7 +25,10 @@ def resoudre_choix(plat, ids_options):
       • un même groupe reçoit deux options (le choix est unique) ;
       • un groupe obligatoire n'a aucune option choisie.
     """
-    ids = [int(i) for i in (ids_options or [])]
+    try:
+        ids = [int(i) for i in (ids_options or [])]
+    except (TypeError, ValueError):
+        raise ComplementInvalide("Format des compléments invalide (liste d'identifiants d'options attendue).")
 
     groupes = GroupeComplement.objects.filter(plat=plat).prefetch_related('options')
     options_du_plat = {

@@ -2,7 +2,7 @@
 #  Webhooks sortants : notifie un partenaire du changement de statut d'UNE
 #  de ses commandes. Signature HMAC-SHA256, même schéma que la vérification
 #  du webhook CamerPay (core/camerpay.py verifier_signature_webhook) mais
-#  côté émission : le partenaire vérifiera avec la même recette qu'EEUEZ
+#  côté émission : le partenaire vérifiera avec la même recette que Menu
 #  applique déjà pour CamerPay.
 #
 #  V1 : appel HTTP synchrone à timeout court, best-effort. Un échec est
@@ -62,7 +62,12 @@ def envoyer_webhook_commande(commande):
     try:
         resp = http_requests.post(
             config.url, json=payload, timeout=settings.PARTNER_WEBHOOK_TIMEOUT,
-            headers={'X-EEUEZ-Signature': signature, 'Content-Type': 'application/json'},
+            # X-Menu-Signature est l'en-tête documenté ; X-EEUEZ-Signature est
+            # conservé pour les récepteurs écrits avant le renommage.
+            headers={
+                'X-Menu-Signature': signature, 'X-EEUEZ-Signature': signature,
+                'Content-Type': 'application/json',
+            },
         )
         delivery.tentative += 1
         delivery.dernier_code_http = resp.status_code

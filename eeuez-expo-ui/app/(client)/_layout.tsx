@@ -14,6 +14,7 @@ import { Brand, Radius } from '../../constants/theme';
 import { useApp } from '../../context/AppContext';
 import { PressableScale, bodyFont } from '../../components/ui';
 import { FlyToCartProvider, useFlyToCart } from '../../context/FlyToCartContext';
+import { CollecteGate } from '../../components/FormulaireCollecte';
 
 interface NavDef { route: string; label: string; Icon: LucideIcon; }
 const NAV: NavDef[] = [
@@ -185,6 +186,8 @@ export default function ClientLayout() {
       <Tabs.Screen name="messages" />
       <Tabs.Screen name="profil" />
     </Tabs>
+    {/* Enquête de l'admin éventuelle, une fois par ouverture de l'app */}
+    <CollecteGate />
     </FlyToCartProvider>
   );
 }

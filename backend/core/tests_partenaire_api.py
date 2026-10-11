@@ -34,9 +34,9 @@ def _signer(secret, method, path, body_bytes=b''):
 def _headers(api_key, secret, method, path, body_bytes=b''):
     timestamp, signature = _signer(secret, method, path, body_bytes)
     return {
-        'HTTP_X_EEUEZ_KEY': api_key,
-        'HTTP_X_EEUEZ_TIMESTAMP': str(timestamp),
-        'HTTP_X_EEUEZ_SIGNATURE': signature,
+        'HTTP_X_MENU_KEY': api_key,
+        'HTTP_X_MENU_TIMESTAMP': str(timestamp),
+        'HTTP_X_MENU_SIGNATURE': signature,
     }
 
 
@@ -109,7 +109,8 @@ class PartenaireApiTestCase(TestCase):
     def test_page_documentation_publique_accessible(self):
         resp = self.client.get(reverse('partenaire-documentation'))
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, 'X-EEUEZ-Signature')
+        self.assertContains(resp, 'X-Menu-Signature')
+        self.assertNotContains(resp, 'EEUEZ')
 
     def test_candidature_pays_par_defaut_cameroun(self):
         resp = self.client.post(reverse('partners:apply'), {
@@ -143,7 +144,7 @@ class PartenaireApiTestCase(TestCase):
     def test_formulaire_web_public_cree_partenaire(self):
         resp = self.client.post(reverse('partenaire-candidature'), {
             'nom_commercial': 'WebCo', 'contact_nom': 'Marc', 'contact_email': 'marc@webco.cm',
-            'description_cas_usage': 'Prise de commande in-app.',
+            'description_cas_usage': 'Prise de commande in-app.', 'plan_souhaite': PLAN_CROISSANCE,
         })
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(Partenaire.objects.filter(nom_commercial='WebCo').exists())
@@ -151,7 +152,7 @@ class PartenaireApiTestCase(TestCase):
     def test_formulaire_web_envoie_un_email_de_confirmation(self):
         self.client.post(reverse('partenaire-candidature'), {
             'nom_commercial': 'WebCo', 'contact_nom': 'Marc', 'contact_email': 'marc@webco.cm',
-            'description_cas_usage': 'Prise de commande in-app.',
+            'description_cas_usage': 'Prise de commande in-app.', 'plan_souhaite': PLAN_CROISSANCE,
         })
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ['marc@webco.cm'])
@@ -183,6 +184,11 @@ class PartenaireApiTestCase(TestCase):
                                 HTTP_X_EEUEZ_TIMESTAMP=str(int(time.time())),
                                 HTTP_X_EEUEZ_SIGNATURE='0' * 64)
         self.assertEqual(resp.status_code, 401)
+
+    def test_anciens_entetes_x_eeuez_toujours_acceptes(self):
+        path = reverse('partners:restaurants')
+        headers = {k.replace('X_MENU', 'X_EEUEZ'): v for k, v in _headers(self.credential.api_key, self.secret, 'GET', path).items()}
+        self.assertEqual(self.client.get(path, **headers).status_code, 200)
 
     def test_cle_inconnue_refusee(self):
         path = reverse('partners:restaurants')
@@ -299,7 +305,9 @@ class PartenaireApiTestCase(TestCase):
         self.assertTrue(mock_post.called)
         appel = mock_post.call_args
         self.assertEqual(appel.args[0], 'https://superapp.cm/webhooks/eeuez')
-        self.assertIn('X-EEUEZ-Signature', appel.kwargs['headers'])
+        self.assertIn('X-Menu-Signature', appel.kwargs['headers'])
+        # Ancien nom conservé pour les récepteurs écrits avant le renommage.
+        self.assertEqual(appel.kwargs['headers']['X-EEUEZ-Signature'], appel.kwargs['headers']['X-Menu-Signature'])
         self.assertEqual(appel.kwargs['json']['statut'], 'acceptee')
         self.assertTrue(WebhookDelivery.objects.filter(commande=commande, statut_envoi='envoye').exists())
 

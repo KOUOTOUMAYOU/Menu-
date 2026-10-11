@@ -11,5 +11,7 @@ urlpatterns = [
     path('commandes/', partner_portal.commandes, name='commandes'),
     path('cles/', partner_portal.cles, name='cles'),
     path('webhook/', partner_portal.webhook, name='webhook'),
+    path('plan/', partner_portal.plan, name='plan'),
+    path('console/', partner_portal.console, name='console'),
     path('mot-de-passe/', partner_portal.changer_mot_de_passe, name='changer_mot_de_passe'),
 ]

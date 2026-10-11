@@ -2,31 +2,11 @@ from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.utils import timezone
-from core.models import Banniere, ZoneCiblage, Plat, AuditLog, RestaurantProfile, User
-from core.models_bannieres import normaliser_ville
-from core.pays import PAYS, PAYS_NOMS, drapeau
+from core.models import Banniere, ZoneCiblage, Plat, AuditLog
+from core.ciblage import (
+    RAYON_MAX_KM, appliquer_ciblage, contexte_ciblage, coord as _coord, enregistrer_zones, resume_ciblage,
+)
 from .dashboard import admin_required
-
-RAYON_MAX_KM = 500
-
-
-def _coord(valeur, borne):
-    """Coordonnée ou rayon saisi → float dans [-borne, borne], sinon None."""
-    try:
-        v = float(str(valeur).replace(',', '.'))
-    except (TypeError, ValueError):
-        return None
-    return v if -borne <= v <= borne else None
-
-
-def _resume_ciblage(b):
-    """Libellés courts pour la liste admin."""
-    resume = [f'{drapeau(c)} {PAYS_NOMS.get(c, c)}' for c in b.cible_pays]
-    resume += [f'📍 {v}' for v in b.cible_villes]
-    resume += [f'◎ {z.nom}' for z in b.cible_zones.all()]
-    if b.a_un_cercle:
-        resume.append(f'◯ Cercle {b.cercle_rayon_km:g} km')
-    return resume
 
 
 @admin_required
@@ -35,7 +15,7 @@ def banniere_list(request):
         Banniere.objects.select_related('plat').prefetch_related('cible_zones').order_by('ordre', 'id')
     )
     for b in bannieres:
-        b.resume_ciblage = _resume_ciblage(b)
+        b.resume_ciblage = resume_ciblage(b)
     return render(request, 'admin_panel/bannieres/list.html', {
         'bannieres': bannieres,
         'nb_zones': ZoneCiblage.objects.count(),
@@ -65,24 +45,7 @@ def _appliquer_champs(banniere, donnees, fichiers):
         banniere.image_droite = fichiers['image_droite']
 
     banniere.is_active = donnees.get('is_active') == 'on'
-
-    # Ciblage
-    banniere.cible_pays = sorted({c for c in donnees.getlist('cible_pays') if c in PAYS_NOMS})
-    villes, vues = [], set()
-    for v in donnees.getlist('cible_villes'):
-        v = ' '.join(v.split())[:100]
-        if v and normaliser_ville(v) not in vues:
-            vues.add(normaliser_ville(v))
-            villes.append(v)
-    banniere.cible_villes = villes
-    lat = _coord(donnees.get('cercle_lat'), 90)
-    lon = _coord(donnees.get('cercle_lon'), 180)
-    rayon = _coord(donnees.get('cercle_rayon_km'), RAYON_MAX_KM)
-    if lat is not None and lon is not None and rayon and rayon > 0:
-        banniere.cercle_lat, banniere.cercle_lon, banniere.cercle_rayon_km = lat, lon, rayon
-    else:
-        banniere.cercle_lat = banniere.cercle_lon = banniere.cercle_rayon_km = None
-    return banniere
+    return appliquer_ciblage(banniere, donnees)
 
 
 @admin_required
@@ -106,7 +69,7 @@ def banniere_form(request, pk=None):
                 banniere = Banniere(ordre=(Banniere.objects.count()))
             banniere = _appliquer_champs(banniere, request.POST, request.FILES)
             banniere.save()
-            banniere.cible_zones.set(ZoneCiblage.objects.filter(pk__in=request.POST.getlist('cible_zones')))
+            enregistrer_zones(banniere, request.POST)
             AuditLog.objects.create(
                 user=request.user,
                 action='EDIT_BANNIERE' if pk else 'CREATE_BANNIERE',
@@ -117,26 +80,10 @@ def banniere_form(request, pk=None):
             messages.success(request, f'Bannière « {banniere.nom_interne} » enregistrée.')
             return redirect('core:banniere_list')
 
-    # Villes déjà connues (restaurants + clients) : suggestions de saisie
-    villes_connues = sorted(
-        {v.strip() for v in RestaurantProfile.objects.values_list('ville', flat=True) if v and v.strip()}
-        | {v.strip() for v in User.objects.exclude(ville='').values_list('ville', flat=True) if v.strip()},
-        key=str.lower,
-    )
-    pays_coches = set(banniere.cible_pays) if banniere else set()
-    zones_cochees = set(banniere.cible_zones.values_list('pk', flat=True)) if banniere else set()
     return render(request, 'admin_panel/bannieres/form.html', {
         'banniere': banniere,
         'plats': Plat.objects.select_related('restaurant').order_by('nom'),
-        'pays': [
-            {'code': c, 'nom': n, 'drapeau': drapeau(c), 'coche': c in pays_coches}
-            for c, n in PAYS
-        ],
-        'villes_connues': villes_connues,
-        'zones': [
-            {'zone': z, 'cochee': z.pk in zones_cochees} for z in ZoneCiblage.objects.all()
-        ],
-        'carto_api_key': settings.CARTO_API_KEY,
+        **contexte_ciblage(banniere),
         'active_page': 'bannieres',
     })
 

@@ -1,0 +1,164 @@
+{% extends 'partenaire_portal/base.html' %}
+{% block title %}Console API{% endblock %}
+{% block mobile_title %}Console API{% endblock %}
+{% block extra_head %}
+<style>
+  .console { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 18px; align-items: start; }
+  @media (max-width: 1000px) { .console { grid-template-columns: 1fr; } }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+  .preset { display: inline-flex; align-items: center; gap: 6px; background: var(--bg); border: 1px solid var(--border2); color: var(--txt2); border-radius: 9px; padding: 6px 10px; font: 500 .76rem 'Inter', sans-serif; cursor: pointer; transition: .2s; }
+  .preset:hover, .preset.active { border-color: var(--accent); color: var(--txt1); }
+  .preset .method { min-width: 0; font-size: .6rem; padding: 1px 5px; }
+  .req-line { display: flex; gap: 8px; }
+  .req-line select { width: 104px !important; flex-shrink: 0; font-family: 'JetBrains Mono', monospace !important; font-weight: 700; }
+  .req-line input { font-family: 'JetBrains Mono', monospace !important; font-size: .84rem !important; }
+  .resp-meta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: .8rem; color: #A1A1AA; }
+  .status-pill { font: 700 .74rem 'JetBrains Mono', monospace; padding: 3px 9px; border-radius: 7px; }
+  .status-pill.ok { background: rgba(56,161,105,.2); color: #4ADE80; }
+  .status-pill.ko { background: rgba(239,68,68,.2); color: #F87171; }
+  #respBody { min-height: 320px; max-height: 560px; overflow: auto; }
+  .dbg { font-size: .74rem; }
+  .dbg summary { cursor: pointer; color: var(--txt2); font-weight: 600; padding: 4px 0; }
+  .dbg code { display: block; word-break: break-all; color: var(--txt2); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin: 6px 0; font-size: .72rem; }
+  .history { display: grid; gap: 6px; }
+  .history button { display: flex; gap: 8px; align-items: center; width: 100%; text-align: left; background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px; color: var(--txt2); font: 500 .76rem 'JetBrains Mono', monospace; cursor: pointer; }
+  .history button:hover { border-color: var(--accent-line); color: var(--txt1); }
+  .history .st { margin-left: auto; font-weight: 700; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="page-head anim-up">
+  <div><h1>Console API</h1><p>Envoyez de vraies requêtes signées sur votre compte — idéal pour valider une clé ou explorer les réponses.</p></div>
+</div>
+
+<div class="callout callout-info anim-up d1"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+  <p>Votre secret <strong>reste dans ce navigateur</strong> : la signature HMAC est calculée localement et seule elle est envoyée. Il n'est ni enregistré ni transmis à nos serveurs. Utilisez de préférence une clé <span class="pill-env sandbox">sandbox</span> — les commandes créées ici sont réelles et visibles par le restaurant.</p></div>
+
+{% if not credentials %}
+<div class="card anim-up d2" style="text-align:center;padding:40px">
+  <p class="muted">Aucune clé active.</p>
+  <a href="{% url 'partner_portal:cles' %}" class="btn btn-primary">Émettre une clé sandbox</a>
+</div>
+{% else %}
+<div class="console">
+  <div class="card anim-up d2">
+    <h3 class="card-title">Requête</h3>
+    <div class="field"><label for="cKey">Clé API</label>
+      <select id="cKey">{% for c in credentials %}<option value="{{ c.api_key }}">{{ c.environnement|upper }} · {{ c.api_key|slice:":24" }}…</option>{% endfor %}</select></div>
+    <div class="field"><label for="cSecret">Secret de signature</label>
+      <input id="cSecret" type="password" placeholder="Collez le secret de cette clé" autocomplete="off" spellcheck="false">
+      <div class="hint">Perdu ? Émettez une nouvelle clé : un secret n'est jamais réaffiché.</div></div>
+    <label class="label">Exemples</label>
+    <div class="presets" id="presets">
+      <button type="button" class="preset" data-m="GET" data-p="/api/partners/v1/restaurants"><span class="method get">GET</span>Restaurants</button>
+      <button type="button" class="preset" data-m="GET" data-p="/api/partners/v1/categories"><span class="method get">GET</span>Catégories</button>
+      <button type="button" class="preset" data-m="GET" data-p="/api/partners/v1/plats?q="><span class="method get">GET</span>Rechercher un plat</button>
+      {% if exemple_plat %}
+      <button type="button" class="preset" data-m="GET" data-p="/api/partners/v1/restaurants/{{ exemple_plat.restaurant_id }}"><span class="method get">GET</span>Un restaurant</button>
+      {% if plan_config.ecriture_commandes %}<button type="button" class="preset" data-m="POST" data-p="/api/partners/v1/commandes" data-b="{{ exemple_commande }}" title="{{ exemple_plat.nom }} — {{ exemple_plat.restaurant.nom }}"><span class="method post">POST</span>Créer une commande</button>{% endif %}
+      {% endif %}
+      {% if derniere_commande %}<button type="button" class="preset" data-m="GET" data-p="/api/partners/v1/commandes/{{ derniere_commande.id }}"><span class="method get">GET</span>Suivre ma dernière commande</button>{% endif %}
+    </div>
+    <div class="field"><label for="cPath">Méthode &amp; chemin</label>
+      <div class="req-line"><select id="cMethod"><option>GET</option><option>POST</option></select><input id="cPath" value="/api/partners/v1/restaurants" spellcheck="false"></div></div>
+    <div class="field" id="bodyField" style="display:none"><label for="cBody">Corps JSON</label>
+      <textarea id="cBody" rows="9" spellcheck="false" style="font-family:'JetBrains Mono',monospace;font-size:.8rem"></textarea>
+      <div class="hint">Il est envoyé tel quel (octets exacts signés).</div></div>
+    <button type="button" class="btn btn-primary btn-block btn-lg" id="sendBtn"><svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>Envoyer <kbd style="margin-left:6px;background:rgba(255,255,255,.18);color:#fff;border-color:transparent">Ctrl ↵</kbd></button>
+  </div>
+
+  <div class="stack anim-up d3">
+    <div class="code" style="margin:0">
+      <div class="code-head"><div class="resp-meta" id="respMeta"><span>Réponse</span></div><button class="copy-btn" data-copy-code>Copier</button></div>
+      <pre id="respBody" data-hl="off" style="color:#71717A">// La réponse s'affichera ici.</pre>
+    </div>
+    <div class="card" style="padding:16px 18px">
+      <details class="dbg" id="dbg"><summary>Détails de la signature</summary><div id="dbgBody" class="muted">Envoyez une requête pour voir le message signé.</div></details>
+    </div>
+    <div class="card" style="padding:16px 18px">
+      <h3 class="card-title" style="font-size:.9rem">Historique de la session</h3>
+      <div class="history" id="history"><p class="xs muted" style="margin:0">Vide.</p></div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if credentials %}
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var enc = new TextEncoder(), subtle = window.crypto && window.crypto.subtle, history = [];
+  function hex(buf) { return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join(''); }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function syncBody() { $('bodyField').style.display = $('cMethod').value === 'POST' ? '' : 'none'; }
+  $('cMethod').addEventListener('change', syncBody);
+
+  document.querySelectorAll('.preset').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('.preset').forEach(function (x) { x.classList.remove('active'); });
+      b.classList.add('active');
+      $('cMethod').value = b.dataset.m; $('cPath').value = b.dataset.p;
+      if (b.dataset.b) {
+        try { $('cBody').value = JSON.stringify(JSON.parse(b.dataset.b.replace('__TS__', Date.now())), null, 2); } catch (e) { $('cBody').value = b.dataset.b; }
+      }
+      syncBody(); $('cPath').focus();
+    });
+  });
+
+  function colorJson(txt) {
+    return esc(txt).replace(/("(?:[^"\\]|\\.)*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?)/g, function (m, s, colon, kw, num) {
+      if (s) return '<span class="' + (colon ? 'tok-k' : 'tok-s') + '">' + s + '</span>' + (colon || '');
+      if (kw) return '<span class="tok-n">' + kw + '</span>';
+      return '<span class="tok-n">' + num + '</span>';
+    });
+  }
+
+  async function send() {
+    var btn = $('sendBtn'), secret = $('cSecret').value.trim();
+    if (!subtle) { window.menuToast('Web Crypto indisponible : ouvrez le portail en HTTPS.'); return; }
+    if (!secret) { $('cSecret').focus(); window.menuToast('Collez le secret de la clé'); return; }
+    var method = $('cMethod').value, raw = $('cPath').value.trim();
+    if (raw.charAt(0) !== '/') raw = '/' + raw;
+    var url = new URL(raw, location.origin), path = url.pathname + url.search;
+    var body = method === 'POST' ? $('cBody').value : '';
+    if (body) { try { body = JSON.stringify(JSON.parse(body)); } catch (e) { window.menuToast('Corps JSON invalide'); return; } }
+
+    btn.disabled = true; var label = btn.innerHTML; btn.innerHTML = '<span class="spinner"></span> Envoi…';
+    var ts = Math.floor(Date.now() / 1000).toString();
+    var bodyHash = hex(await subtle.digest('SHA-256', enc.encode(body)));
+    var message = ts + '|' + method + '|' + path + '|' + bodyHash;
+    var key = await subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    var signature = hex(await subtle.sign('HMAC', key, enc.encode(message)));
+    var headers = { 'X-Menu-Key': $('cKey').value, 'X-Menu-Timestamp': ts, 'X-Menu-Signature': signature };
+    if (body) headers['Content-Type'] = 'application/json';
+
+    $('dbgBody').innerHTML = '<div>Message signé</div><code>' + esc(message) + '</code><div>X-Menu-Signature</div><code>' + signature + '</code>';
+    var t0 = performance.now(), status = 0, text = '';
+    try {
+      var res = await fetch(path, { method: method, headers: headers, body: body || undefined, credentials: 'omit' });
+      status = res.status; text = await res.text();
+      try { text = JSON.stringify(JSON.parse(text), null, 2); } catch (e) { /* pas du JSON */ }
+    } catch (e) { text = 'Erreur réseau : ' + e.message; }
+    var ms = Math.round(performance.now() - t0), ok = status >= 200 && status < 300;
+    $('respMeta').innerHTML = '<span class="status-pill ' + (ok ? 'ok' : 'ko') + '">' + (status || 'ERR') + '</span><span>' + method + ' ' + esc(path) + '</span><span>· ' + ms + ' ms</span>';
+    var pre = $('respBody'); pre.style.color = ''; pre.innerHTML = colorJson(text);
+    if (status === 401) pre.innerHTML += '\n\n<span class="tok-c">// 401 : vérifiez que le secret correspond bien à la clé sélectionnée.</span>';
+
+    history.unshift({ m: method, p: path, s: status || 'ERR', b: $('cBody').value });
+    $('history').innerHTML = '';
+    history.slice(0, 8).forEach(function (h) {
+      var b = document.createElement('button');
+      b.innerHTML = '<span class="method ' + h.m.toLowerCase() + '">' + h.m + '</span>' + esc(h.p) + '<span class="st" style="color:' + (String(h.s).charAt(0) === '2' ? '#4ADE80' : '#F87171') + '">' + h.s + '</span>';
+      b.addEventListener('click', function () { $('cMethod').value = h.m; $('cPath').value = h.p; $('cBody').value = h.b; syncBody(); });
+      $('history').appendChild(b);
+    });
+    btn.disabled = false; btn.innerHTML = label;
+  }
+  $('sendBtn').addEventListener('click', send);
+  document.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); send(); } });
+  syncBody();
+})();
+</script>
+{% endif %}
+{% endblock %}

@@ -1,43 +1,123 @@
 {% extends 'partenaire_portal/base.html' %}
 {% block title %}Tableau de bord{% endblock %}
+{% block mobile_title %}Tableau de bord{% endblock %}
 {% block content %}
-<h1>Bonjour, {{ partenaire.nom_commercial }}</h1>
-
-<div class="kpi-grid">
-  <div class="kpi"><div class="value">{{ plan_config.label }}</div><div class="label">Plan actuel</div></div>
-  <div class="kpi"><div class="value">{{ nb_commandes_mois }}</div><div class="label">Commandes ce mois</div></div>
-  {% if plan_config.commission_pourcentage %}
-  <div class="kpi"><div class="value">{{ commission_ce_mois }} F</div><div class="label">Commission due ({{ plan_config.commission_pourcentage }}%)</div></div>
-  {% else %}
-  <div class="kpi"><div class="value">{{ plan_config.prix_mensuel_fcfa|default:"Sur devis" }}{% if plan_config.prix_mensuel_fcfa %} F{% endif %}</div><div class="label">Abonnement mensuel</div></div>
-  {% endif %}
-  <div class="kpi"><div class="value">{% if plan_config.quota_requetes_mois %}{{ plan_config.quota_requetes_mois }}{% else %}Illimité{% endif %}</div><div class="label">Quota requêtes/mois</div></div>
+<div class="page-head anim-up">
+  <div><h1>Bonjour, {{ partenaire.contact_nom|default:partenaire.nom_commercial }} 👋</h1><p>Voici l'activité de <strong>{{ partenaire.nom_commercial }}</strong> ce mois-ci.</p></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a href="{% url 'partner_portal:console' %}" class="btn btn-ghost"><svg viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>Tester l'API</a>
+    <a href="{% url 'partner_portal:cles' %}" class="btn btn-primary"><svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Nouvelle clé</a>
+  </div>
 </div>
 
-<div class="card">
-  <h3>Votre plan « {{ plan_config.label }} »</h3>
-  <ul style="color:var(--txt2);font-size:.85rem;line-height:1.8;margin:0;padding-left:18px;">
-    <li>{% if plan_config.ecriture_commandes %}Lecture catalogue + création de commandes{% else %}Lecture catalogue seule{% endif %}</li>
-    <li>{% if plan_config.environnement_live %}Environnements sandbox et live{% else %}Sandbox uniquement{% endif %}</li>
-    <li>{% if plan_config.webhooks %}Webhooks inclus{% else %}Webhooks non inclus sur ce plan{% endif %}</li>
-  </ul>
-  <p style="font-size:.78rem;color:var(--txt2);margin-top:12px;">Besoin d'un autre plan ? Contactez <a href="mailto:menu@cambus.cm">menu@cambus.cm</a>.</p>
+{% if not credentials %}
+<div class="callout callout-info anim-up"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+  <p><strong>Première étape :</strong> émettez une clé <em>sandbox</em> dans <a href="{% url 'partner_portal:cles' %}">Clés API</a>, puis suivez le <a href="{% url 'partenaire-documentation' %}#demarrage" target="_blank">démarrage rapide</a>.</p></div>
+{% endif %}
+
+<div class="kpis">
+  <div class="kpi anim-up d1">
+    <div class="ico"><svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+    <div class="v" data-count="{{ total_requetes }}">{{ total_requetes }}</div>
+    <div class="l">Requêtes ce mois</div>
+    {% if quota %}
+    <div class="progress {% if pourcentage_quota >= 80 %}warn{% endif %}" style="margin-top:10px"><span style="width:{{ pourcentage_quota }}%"></span></div>
+    <div class="s">{{ pourcentage_quota }} % du quota de {{ quota|floatformat:"0g" }}</div>
+    {% else %}<div class="s">Quota illimité</div>{% endif %}
+  </div>
+  <div class="kpi anim-up d2">
+    <div class="ico"><svg viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></div>
+    <div class="v" data-count="{{ nb_commandes_mois }}">{{ nb_commandes_mois }}</div>
+    <div class="l">Commandes ce mois</div>
+    <div class="s">{{ ca_ce_mois|floatformat:"0g" }} F de volume</div>
+  </div>
+  <div class="kpi anim-up d3">
+    <div class="ico"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></div>
+    {% if plan_config.commission_pourcentage %}
+    <div class="v" data-count="{{ commission_ce_mois }}" data-suffix=" F">{{ commission_ce_mois }} F</div>
+    <div class="l">Commission due ({{ plan_config.commission_pourcentage }} %)</div>
+    {% else %}
+    <div class="v">{% if plan_config.prix_mensuel_fcfa is None %}Sur devis{% elif plan_config.prix_mensuel_fcfa == 0 %}0 F{% else %}{{ plan_config.prix_mensuel_fcfa|floatformat:"0g" }} F{% endif %}</div>
+    <div class="l">Abonnement mensuel</div>
+    {% endif %}
+    <div class="s">Plan {{ plan_config.label }}</div>
+  </div>
+  <div class="kpi anim-up d4">
+    <div class="ico"><svg viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></div>
+    <div class="v" data-count="{{ nb_cles_actives }}">{{ nb_cles_actives }}</div>
+    <div class="l">Clés actives</div>
+    <div class="s">{% if webhook and webhook.actif %}Webhook actif{% elif plan_config.webhooks %}Webhook non configuré{% else %}Webhooks non inclus{% endif %}</div>
+  </div>
 </div>
 
-<div class="card">
-  <h3>Identifiants API actifs</h3>
-  {% if credentials %}
-  <table>
-    <thead><tr><th>Clé</th><th>Environnement</th><th>Statut</th></tr></thead>
-    <tbody>
-      {% for c in credentials %}
-      <tr><td><code>{{ c.api_key }}</code></td><td>{{ c.get_environnement_display }}</td>
-        <td>{% if c.statut == 'active' %}<span class="badge green">Active</span>{% else %}<span class="badge gray">Révoquée</span>{% endif %}</td></tr>
+<div class="grid-main">
+  <div class="stack">
+    <div class="card anim-up d2">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px">
+        <h3 class="card-title" style="margin:0">Dernières commandes</h3>
+        <a href="{% url 'partner_portal:commandes' %}" class="btn btn-ghost btn-sm">Tout voir</a>
+      </div>
+      {% if dernieres_commandes %}
+      <div class="table-wrap"><table class="tbl">
+        <thead><tr><th>Référence</th><th>Restaurant</th><th>Statut</th><th style="text-align:right">Montant</th></tr></thead>
+        <tbody>
+        {% for c in dernieres_commandes %}
+          <tr>
+            <td><code class="inline">{{ c.reference_externe|default:"—" }}</code><div class="xs muted">{{ c.created_at|date:"d/m H:i" }}</div></td>
+            <td>{{ c.restaurant.nom|default:"—" }}</td>
+            <td>{% include 'partenaire_portal/_statut.html' with statut=c.statut label=c.get_statut_display %}</td>
+            <td style="text-align:right"><strong>{{ c.montant_total|floatformat:"0g" }} F</strong></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% else %}
+      <div class="empty"><svg viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/></svg><p>Aucune commande pour l'instant.<br><span class="small">Les commandes créées via <code class="inline">POST /commandes</code> apparaîtront ici.</span></p></div>
+      {% endif %}
+    </div>
+
+    <div class="card anim-up d3">
+      <h3 class="card-title">Consommation par clé</h3>
+      <p class="card-sub">Requêtes authentifiées depuis le 1er du mois.</p>
+      {% for row in credentials %}{% if row.obj.statut == 'active' %}
+      <div style="padding:10px 0;border-top:1px solid var(--border)">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
+          <span><span class="pill-env {{ row.obj.environnement }}">{{ row.obj.environnement }}</span> <code class="inline">{{ row.obj.api_key|slice:":22" }}…</code></span>
+          <span class="small"><strong>{{ row.usage|floatformat:"0g" }}</strong>{% if quota %} <span class="muted">/ {{ quota|floatformat:"0g" }}</span>{% endif %}</span>
+        </div>
+        {% if quota %}<div class="progress {% if row.pourcentage >= 80 %}warn{% endif %}" style="margin-top:8px;height:6px"><span style="width:{{ row.pourcentage }}%"></span></div>{% endif %}
+      </div>
+      {% endif %}{% empty %}
+      <p class="muted small">Aucune clé émise.</p>
       {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p style="color:var(--txt2);">Aucun identifiant émis. <a href="{% url 'partner_portal:cles' %}">Émettez-en un →</a></p>
-  {% endif %}
+      {% if credentials and not nb_cles_actives %}<p class="muted small" style="margin:0">Aucune clé active — <a href="{% url 'partner_portal:cles' %}">émettez-en une</a> pour appeler l'API.</p>{% endif %}
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="card anim-up d3" style="background:linear-gradient(160deg,var(--accent-soft),transparent 55%),var(--bg2)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="kicker" style="font-size:.7rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--accent)">Votre plan</span>
+      {% if partenaire.demande_plan_en_attente %}<span class="badge badge-amber">Demande : {{ partenaire.plan_souhaite_config.label }}</span>{% endif %}</div>
+      <h3 style="font-size:1.5rem;margin:6px 0 12px;letter-spacing:-.02em">{{ plan_config.label }}</h3>
+      <ul style="list-style:none;padding:0;margin:0 0 16px;display:grid;gap:8px;font-size:.86rem">
+        <li>{% if plan_config.ecriture_commandes %}✅{% else %}⛔{% endif %} Création de commandes</li>
+        <li>{% if plan_config.environnement_live %}✅{% else %}⛔{% endif %} Environnement live</li>
+        <li>{% if plan_config.webhooks %}✅{% else %}⛔{% endif %} Webhooks</li>
+        <li>📊 {% if plan_config.quota_requetes_mois %}{{ plan_config.quota_requetes_mois|floatformat:"0g" }} requêtes/mois{% else %}Requêtes illimitées{% endif %}</li>
+      </ul>
+      <a href="{% url 'partner_portal:plan' %}" class="btn btn-ghost btn-block">Changer de plan</a>
+    </div>
+
+    <div class="card anim-up d4">
+      <h3 class="card-title">Démarrage rapide</h3>
+      <ol style="padding-left:18px;margin:6px 0 0;font-size:.86rem;line-height:2" class="muted">
+        <li>{% if credentials %}✅ {% endif %}<a href="{% url 'partner_portal:cles' %}">Émettre une clé sandbox</a></li>
+        <li><a href="{% url 'partenaire-documentation' %}#authentification" target="_blank">Signer vos requêtes</a></li>
+        <li><a href="{% url 'partner_portal:console' %}">Tester dans la console</a></li>
+        <li>{% if webhook %}✅ {% endif %}<a href="{% url 'partner_portal:webhook' %}">Configurer le webhook</a></li>
+        <li>{% if nb_commandes_mois %}✅ {% endif %}Créer une première commande</li>
+      </ol>
+    </div>
+  </div>
 </div>
 {% endblock %}

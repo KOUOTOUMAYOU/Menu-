@@ -15,6 +15,7 @@
 {% with onglet='journal' %}{% include 'admin_panel/paiements/_onglets.html' %}{% endwith %}
 <form method="get" class="jr-filtres">
   <input type="search" name="q" value="{{ filtres.q }}" placeholder="Référence…">
+  <select name="sens" onchange="this.form.submit()"><option value="">Encaissements et retraits</option><option value="encaissement" {% if filtres.sens == 'encaissement' %}selected{% endif %}>💳 Encaissements</option><option value="retrait" {% if filtres.sens == 'retrait' %}selected{% endif %}>🏦 Retraits</option></select>
   <select name="agregateur" onchange="this.form.submit()"><option value="">Tous les agrégateurs</option>{% for a in agregateurs %}<option value="{{ a.code }}" {% if filtres.agregateur == a.code %}selected{% endif %}>{{ a }}</option>{% endfor %}</select>
   <select name="statut" onchange="this.form.submit()"><option value="">Tous les statuts</option>{% for c, l in statuts %}<option value="{{ c }}" {% if filtres.statut == c %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
   <input name="pays" value="{{ filtres.pays }}" placeholder="Pays (CM…)" maxlength="2" style="width:110px;">
@@ -28,12 +29,12 @@
       <tr>
         <td style="white-space:nowrap;font-size:.8rem;">{{ t.created_at|date:"d/m H:i:s" }}</td>
         <td><code>{{ t.reference }}</code>{% if t.provider_reference %}<div style="font-size:.7rem;color:var(--text-muted);">{{ t.provider_reference|truncatechars:24 }}</div>{% endif %}</td>
-        <td>{{ t.get_objet_display }}</td>
+        <td>{% if t.sens == 'retrait' %}🏦 {% endif %}{{ t.get_objet_display }}</td>
         <td><b>{{ t.agregateur }}</b>{% if t.bascule %} <span class="py-pill py-warn" title="Lancé en secours">secours</span>{% endif %}</td>
         <td>{{ t.operateur|default:"—" }}</td>
         <td>{{ t.pays_code }}{% if t.ville %} · {{ t.ville }}{% endif %}</td>
         <td style="white-space:nowrap;">{{ t.montant|floatformat:0 }} {{ t.devise }}</td>
-        <td>{% if t.statut == 'complete' %}<span class="py-pill py-ok">Payé</span>{% elif t.statut == 'en_attente' %}<span class="py-pill py-info">En attente</span>{% elif t.statut == 'echec_lancement' %}<span class="py-pill py-err">Échec lancement</span>{% else %}<span class="py-pill py-warn">{{ t.get_statut_display }}</span>{% endif %}</td>
+        <td>{% if t.statut == 'complete' %}<span class="py-pill py-ok">{% if t.sens == 'retrait' %}Versé{% else %}Payé{% endif %}</span>{% elif t.statut == 'en_attente' %}<span class="py-pill py-info">En attente</span>{% elif t.statut == 'echec_lancement' %}<span class="py-pill py-err">Échec lancement</span>{% else %}<span class="py-pill py-warn">{{ t.get_statut_display }}</span>{% endif %}</td>
         <td>{% if t.erreur %}<div class="err">{{ t.erreur }}</div>{% else %}<span style="font-size:.78rem;color:var(--text-muted);">{{ t.duree_ms }} ms</span>{% endif %}</td>
       </tr>
       {% empty %}<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--text-muted);">Aucune tentative.</td></tr>{% endfor %}
@@ -42,9 +43,9 @@
 </div>
 {% if page_obj.has_other_pages %}
 <div class="pagination">
-  {% if page_obj.has_previous %}<a class="page-link" href="?page={{ page_obj.previous_page_number }}&agregateur={{ filtres.agregateur }}&statut={{ filtres.statut }}&pays={{ filtres.pays }}&q={{ filtres.q|urlencode }}">‹</a>{% endif %}
+  {% if page_obj.has_previous %}<a class="page-link" href="?page={{ page_obj.previous_page_number }}&agregateur={{ filtres.agregateur }}&statut={{ filtres.statut }}&pays={{ filtres.pays }}&q={{ filtres.q|urlencode }}&sens={{ filtres.sens }}">‹</a>{% endif %}
   <span class="page-link" style="pointer-events:none;">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
-  {% if page_obj.has_next %}<a class="page-link" href="?page={{ page_obj.next_page_number }}&agregateur={{ filtres.agregateur }}&statut={{ filtres.statut }}&pays={{ filtres.pays }}&q={{ filtres.q|urlencode }}">›</a>{% endif %}
+  {% if page_obj.has_next %}<a class="page-link" href="?page={{ page_obj.next_page_number }}&agregateur={{ filtres.agregateur }}&statut={{ filtres.statut }}&pays={{ filtres.pays }}&q={{ filtres.q|urlencode }}&sens={{ filtres.sens }}">›</a>{% endif %}
 </div>
 {% endif %}
 {% endblock %}

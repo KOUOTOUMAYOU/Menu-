@@ -1,0 +1,131 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Bannières horaires — Menu Admin{% endblock %}
+{% block topbar_title %}Bannières horaires{% endblock %}
+
+{% block extra_css %}
+{% include 'admin_panel/moments/_rendu_css.html' %}
+<style>
+  .fr-carte { padding:20px 22px; margin-bottom:22px; }
+  .fr-graduation { display:flex; justify-content:space-between; font-size:.66rem; color:var(--text-secondary); margin:0 0 6px 160px; font-variant-numeric:tabular-nums; }
+  .fr-ligne { display:flex; align-items:center; gap:10px; height:30px; }
+  .fr-nom { width:150px; flex-shrink:0; font-size:.78rem; font-weight:600; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .fr-piste { position:relative; flex:1; height:16px; border-radius:8px; background:var(--bg-tertiary); }
+  .fr-seg { position:absolute; top:0; bottom:0; border-radius:8px; box-shadow:0 0 0 2px var(--bg-secondary); }
+  .fr-ligne.inactive .fr-seg { opacity:.3; }
+  .fr-zone { position:relative; }
+  .fr-maintenant { position:absolute; top:-6px; bottom:-4px; width:2px; background:var(--accent-red); border-radius:1px; z-index:2; }
+  .fr-maintenant span { position:absolute; top:-16px; left:50%; transform:translateX(-50%); font-size:.6rem; font-weight:800; color:var(--accent-red); white-space:nowrap; }
+  .mb-grille { display:grid; grid-template-columns:repeat(auto-fill, minmax(360px, 1fr)); gap:18px; }
+  .mb-carte { padding:14px; display:flex; flex-direction:column; gap:12px; animation:mbIn .35s ease both; transition:transform .2s, border-color .2s; }
+  .mb-carte:hover { transform:translateY(-3px); border-color:var(--border-hover); }
+  @keyframes mbIn { from { opacity:0; transform:translateY(10px); } }
+  .mb-carte.inactive .mb-rendu { filter:grayscale(.85); opacity:.55; }
+  .mb-tete { display:flex; align-items:center; gap:8px; }
+  .mb-nom { font-weight:700; color:var(--text-primary); flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mb-meta { display:flex; flex-wrap:wrap; gap:5px; } .mb-meta .badge { font-size:.7rem; }
+  .mb-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .mb-stat { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:8px; text-align:center; }
+  .mb-stat b { display:block; font-size:1.05rem; color:var(--text-primary); font-variant-numeric:tabular-nums; }
+  .mb-stat span { font-size:.64rem; color:var(--text-secondary); text-transform:uppercase; letter-spacing:.04em; }
+  .mb-actions { display:flex; gap:6px; align-items:center; border-top:1px solid var(--border); padding-top:12px; flex-wrap:wrap; }
+  .mb-actions form { display:inline; } .mb-actions .droite { margin-left:auto; display:flex; gap:6px; }
+  .mb-ico { width:32px; height:32px; padding:0; display:inline-flex; align-items:center; justify-content:center; }
+  .mb-live { display:inline-flex; align-items:center; gap:5px; font-size:.7rem; font-weight:800; color:var(--accent-green); }
+  .mb-live::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; animation:mbPing 1.6s infinite; }
+  @keyframes mbPing { 0% { box-shadow:0 0 0 0 rgba(56,161,105,.6); } 100% { box-shadow:0 0 0 7px rgba(56,161,105,0); } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header anim-fade-up">
+  <div>
+    <h1 class="page-title">Bannières horaires</h1>
+    <p class="page-subtitle">Bannière animée sous « Pour vous » sur l'accueil, selon l'heure du téléphone du client — un clic ouvre les plats du moment</p>
+  </div>
+  <div style="margin-left:auto;display:flex;gap:10px;flex-wrap:wrap;">
+    <a href="{% url 'core:moment_list' %}" class="btn btn-secondary">🕐 Moments de repas ({{ nb_moments }})</a>
+    <a href="{% url 'core:banniere_moment_create' %}" class="btn btn-primary">+ Nouvelle bannière</a>
+  </div>
+</div>
+
+{% if bannieres %}
+<div class="glass-card fr-carte anim-fade-up">
+  <div class="section-title" style="margin-bottom:14px;">Programme de la journée</div>
+  <div class="fr-graduation"><span>0h</span><span>3h</span><span>6h</span><span>9h</span><span>12h</span><span>15h</span><span>18h</span><span>21h</span><span>24h</span></div>
+  <div class="fr-zone">
+    {% for b in bannieres %}
+    <div class="fr-ligne {% if not b.is_active %}inactive{% endif %}">
+      <span class="fr-nom" title="{{ b.nom_interne }}">{{ b.nom_interne }}</span>
+      <div class="fr-piste">
+        {% for debut, largeur in b.segments %}
+        <span class="fr-seg" title="{{ b.heure_debut|time:'H:i' }} – {{ b.heure_fin|time:'H:i' }}"
+              style="left:{{ debut|stringformat:'.3f' }}%;width:{{ largeur|stringformat:'.3f' }}%;background:{% if b.fond_type == 'couleur' %}{{ b.fond_couleur }}{% else %}linear-gradient(90deg,{{ b.fond_degrade_debut }},{{ b.fond_degrade_fin }}){% endif %};"></span>
+        {% endfor %}
+        {% if forloop.first %}<span class="fr-maintenant" style="left:{{ heure_actuelle_pct|stringformat:'.3f' }}%;height:calc({{ bannieres|length }} * 30px);"><span>maintenant</span></span>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <p style="font-size:.74rem;color:var(--text-secondary);margin-top:12px;">Heure du serveur. Dans l'app, chaque client voit la bannière selon l'heure de son téléphone ; plusieurs bannières à la même heure défilent en carrousel (ordre ci-dessous).</p>
+</div>
+
+<div class="mb-grille">
+  {% for b in bannieres %}
+  <div class="glass-card mb-carte {% if not b.is_active %}inactive{% endif %}" style="animation-delay:{{ forloop.counter0|stringformat:'d' }}0ms;">
+    <div class="mb-tete">
+      <span class="mb-nom" title="{{ b.nom_interne }}">{{ b.nom_interne }}</span>
+      {% if b.en_ce_moment %}<span class="mb-live">En ce moment</span>{% elif not b.is_active %}<span class="badge badge-gray">Inactive</span>{% endif %}
+    </div>
+    <a href="{% url 'core:banniere_moment_edit' b.pk %}" style="display:block;"><div class="mb-rendu" data-rendu="{{ b.pk }}"></div></a>
+    <div class="mb-meta">
+      <span class="badge badge-amber">🕐 {{ b.heure_debut|time:'H\hi' }} – {{ b.heure_fin|time:'H\hi' }}</span>
+      <span class="badge badge-gray">{{ b.jours_libelle }}</span>
+      {% for m in b.moments.all %}<span class="badge badge-green">{{ m.nom }}</span>{% endfor %}
+      {% if b.date_debut or b.date_fin %}<span class="badge badge-gray">📅 {% if b.date_debut %}{{ b.date_debut|date:'d/m' }}{% endif %} → {% if b.date_fin %}{{ b.date_fin|date:'d/m/Y' }}{% endif %}</span>{% endif %}
+      {% for c in b.resume_ciblage %}<span class="badge badge-blue">{{ c }}</span>{% empty %}<span class="badge badge-gray">🌍 Partout</span>{% endfor %}
+    </div>
+    <div class="mb-stats">
+      <div class="mb-stat"><b>{{ b.aff_7j }}</b><span>Affichages 7 j</span></div>
+      <div class="mb-stat"><b>{{ b.clics_7j }}</b><span>Clics 7 j</span></div>
+      <div class="mb-stat"><b>{% if b.taux is not None %}{{ b.taux }} %{% else %}—{% endif %}</b><span>Taux de clic</span></div>
+    </div>
+    <div class="mb-actions">
+      <form method="post" action="{% url 'core:banniere_moment_up' b.pk %}">{% csrf_token %}<button class="btn btn-secondary btn-sm mb-ico" title="Avancer dans le carrousel" {% if forloop.first %}disabled{% endif %}>↑</button></form>
+      <form method="post" action="{% url 'core:banniere_moment_down' b.pk %}">{% csrf_token %}<button class="btn btn-secondary btn-sm mb-ico" title="Reculer dans le carrousel" {% if forloop.last %}disabled{% endif %}>↓</button></form>
+      <a href="{% url 'core:banniere_moment_stats' b.pk %}" class="btn btn-secondary btn-sm">📊 Stats</a>
+      <div class="droite">
+        <form method="post" action="{% url 'core:banniere_moment_toggle' b.pk %}">{% csrf_token %}
+          <button class="btn {% if b.is_active %}btn-amber{% else %}btn-secondary{% endif %} btn-sm">{% if b.is_active %}Désactiver{% else %}Activer{% endif %}</button>
+        </form>
+        <a href="{% url 'core:banniere_moment_edit' b.pk %}" class="btn btn-secondary btn-sm">Modifier</a>
+        <form method="post" action="{% url 'core:banniere_moment_delete' b.pk %}" onsubmit="return confirm('Supprimer définitivement « {{ b.nom_interne|escapejs }} » et ses statistiques ?');">{% csrf_token %}
+          <button class="btn btn-danger btn-sm mb-ico" title="Supprimer">✕</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="glass-card" style="text-align:center;padding:56px 20px;">
+  <div style="font-size:2.4rem;margin-bottom:10px;">🌅</div>
+  <p style="color:var(--text-primary);font-weight:700;">Aucune bannière horaire pour l'instant</p>
+  <p style="color:var(--text-secondary);margin-top:4px;">Ex. « Petit-déjeuner » de 6h à 11h avec un lever de soleil, « Dîner » le soir avec la lune et les étoiles.</p>
+  <a href="{% url 'core:banniere_moment_create' %}" class="btn btn-primary" style="margin-top:16px;">+ Créer une bannière</a>
+</div>
+{% endif %}
+
+{{ rendus|json_script:"rendus" }}
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.min.js"></script>
+<script src="{% static 'js/moment_anim.js' %}"></script>
+<script>
+(function () {
+  var rendus = JSON.parse(document.getElementById('rendus').textContent);
+  document.querySelectorAll('[data-rendu]').forEach(function (el) { renderBanniereMoment(el, rendus[el.dataset.rendu]); });
+})();
+</script>
+{% endblock %}

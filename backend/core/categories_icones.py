@@ -54,6 +54,18 @@ ICONES = [
     ('martini', 'Cocktail'),
     ('flame', 'Grillé / épicé'),
     ('leaf', 'Feuille'),
+    # Moments de la journée (bannières horaires)
+    ('sunrise', 'Soleil levant'),
+    ('sun', 'Soleil'),
+    ('cloud-sun', 'Soleil voilé'),
+    ('sunset', 'Coucher de soleil'),
+    ('moon', 'Lune'),
+    ('moon-star', 'Lune étoilée'),
+    ('cloud-moon', 'Nuit nuageuse'),
+    ('sparkles', 'Étincelles'),
+    ('clock', 'Horloge'),
+    ('alarm-clock', 'Réveil'),
+    ('party-popper', 'Fête'),
 ]
 CLES_ICONES = {cle for cle, _ in ICONES}
 ICONE_PAR_DEFAUT = 'utensils'

@@ -82,12 +82,20 @@ clique **Restart** (sinon les nouvelles valeurs ne sont pas prises en compte).
 | `REDIS_URL` | Recommandé | `redis://:MOT_DE_PASSE@127.0.0.1:55287/0` | Active cache + WebSockets partagés (Phase 3) |
 | `CORS_ALLOWED_ORIGINS` | Selon besoin | `https://menu.cambus.cm` | Origines web autorisées à appeler l'API |
 | `CSRF_TRUSTED_ORIGINS` | Selon besoin | `https://menu.cambus.cm` | Origines de confiance pour les formulaires |
-| `APP_BASE_URL` | Non | `https://menu.cambus.cm` | URL publique (liens de retour) |
+| `APP_BASE_URL` | **Oui** (API Partenaires) | `https://menu.cambus.cm` | URL publique HTTPS : liens de retour, e-mails, et URL de base affichée dans les exemples de la documentation API |
+| `PARTNER_SECRET_ENCRYPTION_KEY` | **Oui** (prod) | *(clé Fernet, voir ci-dessous)* | Chiffre les secrets API et webhook des partenaires. **Sans elle, le site refuse de démarrer en `DEBUG=False`.** Ne JAMAIS la changer une fois des clés émises : tous les secrets deviendraient illisibles (clés partenaires inutilisables) |
 | `SECURE_SSL_REDIRECT` | Non | `True` | Force HTTPS (défaut `True` en prod) |
 | `CAMERPAY_TOKEN` | Paiement | *(token dashboard CamerPay)* | Authentifie les appels API |
 | `CAMERPAY_BASE_URL` | Paiement | `https://camerpay.biz/api` | Base URL de l'API CamerPay |
 | `CAMERPAY_CALLBACK_SECRET` | Paiement | *(secret webhook CamerPay)* | Vérifie la signature HMAC des notifications |
 | `CAMERPAY_PAYOUT_ENABLED` | Paiement | `True`/`False` | Active les décaissements automatiques |
+
+Générer `PARTNER_SECRET_ENCRYPTION_KEY` (une seule fois, à conserver dans un
+gestionnaire de mots de passe) :
+
+```
+$ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
 
 > **Astuce sécurité.** La signature des webhooks CamerPay est TOUJOURS
 > vérifiée (pas de bascule dev/prod) : sans `CAMERPAY_CALLBACK_SECRET`, aucune
@@ -247,6 +255,16 @@ python manage.py rqworker default
   s'arrête, utile pour vérifier qu'elle se vide.
 - Sur Render (voir `render.yaml`), cela correspond à un second service de type
   `worker` — à ajouter séparément (coût supplémentaire selon le plan).
+- **Sur cPanel** (pas de process permanent hors de l'application web) : ajoute
+  une tâche **Cron Jobs** toutes les minutes qui vide la file puis s'arrête :
+
+  ```
+  * * * * * cd /home/<utilisateur>/<dossier_app> && /home/<utilisateur>/virtualenv/<dossier_app>/3.13/bin/python manage.py rqworker default --burst >> logs/rqworker.log 2>&1
+  ```
+
+  Les webhooks partent alors avec au plus ~1 minute de délai. **Sans cette
+  tâche, si `REDIS_URL` est défini, aucun webhook partenaire n'est envoyé**
+  (et rien n'apparaît dans le journal « Derniers envois » du portail).
 
 ---
 
@@ -449,3 +467,40 @@ Détails complets dans [`load_test/README.md`](../load_test/README.md).
 | Bouton « Visiter en invité » échoue | Compte démo absent | Lancer `python manage.py creer_compte_demo` |
 | Notifications temps réel muettes | WebSockets non supportés (mutualisé) | Voir Phase 5 — nécessite un serveur ASGI |
 | Webhook de paiement rejeté (403) | `CAMERPAY_CALLBACK_SECRET` absent ou différent du dashboard | Vérifier la valeur dans cPanel/`.env` contre Dashboard CamerPay > API & webhooks |
+
+---
+
+## API Partenaires — vérifications de mise en production
+
+À faire à chaque déploiement qui touche l'API Partenaires :
+
+1. `python manage.py migrate` — inclut `0044_partenaire_plan_souhaite` (plan
+   tarifaire choisi à la candidature).
+2. `python manage.py collectstatic --noinput` — sinon `css/partenaires.css`,
+   `css/admin_partenaires.css`, `js/partenaires.js` et `js/admin_partenaires.js`
+   manquent au manifeste WhiteNoise et **les pages API répondent en erreur 500**.
+3. `PARTNER_SECRET_ENCRYPTION_KEY` et `APP_BASE_URL` (HTTPS) définis.
+4. Si `REDIS_URL` est défini : worker RQ en place (§ 3.3).
+5. Le site doit être servi en **HTTPS** : la console API du portail et le
+   générateur de signature de la documentation utilisent Web Crypto, que les
+   navigateurs n'activent qu'en contexte sécurisé.
+6. Base MySQL en **utf8mb4** (tables et connexion) : en `utf8` (3 octets), une
+   note de commande contenant un emoji est refusée par MySQL (erreur 500).
+   Vérifier avec `SHOW CREATE TABLE core_commande;`.
+7. Contrôle rapide après déploiement :
+
+   ```
+   $ curl -s https://menu.cambus.cm/partenaires/documentation/ | grep -c "X-Menu-Signature"   # > 0
+   $ curl -s -o /dev/null -w "%{http_code}\n" https://menu.cambus.cm/api/partners/v1/restaurants  # 401 (signature exigée)
+   ```
+
+La véracité de la documentation est couverte par
+`core/tests_partenaire_documentation.py` : les exemples de réponse sont
+comparés aux vraies réponses et les exemples de code (Python, Node.js, cURL,
+PHP si installé) sont exécutés contre un serveur réel. Lancer avant chaque
+mise en production :
+
+```
+$ python manage.py test core.tests_partenaire_documentation --settings=backend.test_settings
+```
+

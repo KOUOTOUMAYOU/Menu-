@@ -9,7 +9,8 @@ import {
   Beef, Drumstick, Ham, Fish, Shrimp, Egg, EggFried, Wheat, Bean, Carrot, LeafyGreen, Vegan,
   Sprout, Apple, Banana, Cherry, Grape, Citrus, Croissant, Cake, CakeSlice, Cookie, Donut,
   IceCreamCone, IceCreamBowl, Popsicle, Candy, Popcorn, Coffee, CupSoda, GlassWater, Milk,
-  Wine, Beer, Martini, Flame, Leaf, type LucideIcon,
+  Wine, Beer, Martini, Flame, Leaf,
+  Sunrise, Sun, CloudSun, Sunset, Moon, MoonStar, CloudMoon, Sparkles, Clock, AlarmClock, PartyPopper, type LucideIcon,
 } from 'lucide-react-native';
 
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
@@ -59,6 +60,18 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   'martini': Martini,
   'flame': Flame,
   'leaf': Leaf,
+  // Moments de la journée (bannières horaires)
+  'sunrise': Sunrise,
+  'sun': Sun,
+  'cloud-sun': CloudSun,
+  'sunset': Sunset,
+  'moon': Moon,
+  'moon-star': MoonStar,
+  'cloud-moon': CloudMoon,
+  'sparkles': Sparkles,
+  'clock': Clock,
+  'alarm-clock': AlarmClock,
+  'party-popper': PartyPopper,
 };
 
 /** Icône d'une clé admin, ou null si inconnue (l'appelant choisit un repli). */

@@ -1,17 +1,38 @@
 {% extends 'partenaire_portal/base.html' %}
+{% load static %}
 {% block title %}Connexion{% endblock %}
-{% block content %}
-<div class="card" style="max-width:380px;margin:60px auto 0;">
-  <h1 style="font-size:1.2rem;">Portail Partenaire</h1>
-  <form method="post">
-    {% csrf_token %}
-    <div class="field"><label>E-mail de contact</label><input type="email" name="email" required autofocus></div>
-    <div class="field"><label>Mot de passe</label><input type="password" name="password" required></div>
-    <button type="submit" style="width:100%;">Se connecter</button>
-  </form>
-  <p style="font-size:.78rem;color:var(--txt2);margin-top:16px;">
-    Pas encore de compte ? <a href="{% url 'partenaire-candidature' %}">Candidatez ici</a>.
-    Mot de passe oublié ? Contactez <a href="mailto:menu@cambus.cm">menu@cambus.cm</a>.
-  </p>
+{% block public_content %}
+<div class="login-wrap">
+  <div style="width:100%;max-width:410px">
+    <a href="{% url 'home' %}" class="dev-brand anim-up" style="justify-content:center;margin-bottom:22px"><img src="{% static 'logo.png' %}" alt="" onerror="this.style.display='none'">Menu <small>Partenaire</small></a>
+    <div class="card anim-up d1" style="padding:30px">
+      <h1 style="font-size:1.4rem;letter-spacing:-.02em;margin:0 0 4px">Portail partenaire</h1>
+      <p class="muted small" style="margin:0 0 22px">Gérez vos clés API, votre webhook et suivez vos commandes.</p>
+      {% if messages %}{% for m in messages %}<div class="callout callout-danger" style="margin:0 0 16px"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><p>{{ m }}</p></div>{% endfor %}{% endif %}
+      <form method="post" id="loginForm">
+        {% csrf_token %}
+        <div class="field"><label for="l-email">E-mail de contact</label><input id="l-email" type="email" name="email" required autofocus autocomplete="username"></div>
+        <div class="field"><label for="l-pass">Mot de passe</label>
+          <div style="position:relative"><input id="l-pass" type="password" name="password" required autocomplete="current-password" style="padding-right:46px">
+            <button type="button" class="icon-btn" id="togglePass" aria-label="Afficher le mot de passe" style="position:absolute;right:4px;top:50%;transform:translateY(-50%);width:34px;height:34px;border:none"><svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="loginBtn">Se connecter</button>
+      </form>
+    </div>
+    <p class="muted small anim-up d2" style="text-align:center;margin-top:18px">
+      Pas encore partenaire ? <a href="{% url 'partenaire-candidature' %}">Obtenir une clé API</a><br>
+      Mot de passe oublié ? <a href="mailto:menu@cambus.cm">menu@cambus.cm</a>
+    </p>
+  </div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('togglePass').addEventListener('click', function () {
+  var i = document.getElementById('l-pass'); i.type = i.type === 'password' ? 'text' : 'password';
+});
+document.getElementById('loginForm').addEventListener('submit', function () {
+  var b = document.getElementById('loginBtn'); b.disabled = true; b.innerHTML = '<span class="spinner"></span> Connexion…';
+});
+</script>
 {% endblock %}

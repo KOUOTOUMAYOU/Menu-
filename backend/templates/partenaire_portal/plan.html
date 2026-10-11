@@ -1,0 +1,60 @@
+{% extends 'partenaire_portal/base.html' %}
+{% block title %}Plan &amp; facturation{% endblock %}
+{% block mobile_title %}Plan &amp; facturation{% endblock %}
+{% block extra_head %}
+<style>
+  .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+  .plan { position: relative; display: flex; flex-direction: column; background: var(--bg2); border: 1px solid var(--border); border-radius: 20px; padding: 22px 20px 20px; transition: transform .35s var(--ease), border-color .3s, box-shadow .3s; }
+  .plan:hover { transform: translateY(-4px); box-shadow: 0 16px 40px rgba(232,89,28,.1); }
+  .plan.current { border-color: var(--accent); background: linear-gradient(180deg, var(--accent-soft), transparent 45%), var(--bg2); }
+  .plan.asked { border-color: var(--amber); }
+  .plan .flag { position: absolute; top: -10px; left: 18px; font-size: .64rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; padding: 3px 9px; border-radius: 99px; color: #fff; background: var(--accent); }
+  .plan.asked .flag { background: var(--amber); color: #18181B; }
+  .plan h3 { margin: 0; font-size: 1.05rem; }
+  .plan .price { font-size: 1.6rem; font-weight: 900; letter-spacing: -.03em; margin: 8px 0 0; }
+  .plan .price small { font-size: .78rem; color: var(--txt3); font-weight: 600; }
+  .plan .comm { font-size: .8rem; color: var(--accent); font-weight: 600; min-height: 1.2em; }
+  .plan ul { list-style: none; padding: 0; margin: 14px 0 18px; flex: 1; display: grid; gap: 7px; font-size: .84rem; color: var(--txt2); }
+  .plan li.no { color: var(--txt3); text-decoration: line-through; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="page-head anim-up">
+  <div><h1>Plan &amp; facturation</h1><p>Vous êtes sur le plan <strong>{{ plan_config.label }}</strong>. Un changement est activé par notre équipe après votre demande.</p></div>
+</div>
+
+{% if partenaire.demande_plan_en_attente %}
+<div class="callout callout-warn anim-up d1" style="align-items:center">
+  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+  <p style="flex:1">Demande de passage au plan <strong>{{ partenaire.plan_souhaite_config.label }}</strong> envoyée{% if partenaire.plan_souhaite_le %} le {{ partenaire.plan_souhaite_le|date:"d/m/Y à H:i" }}{% endif %} — en cours de traitement.</p>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="annuler"><button class="btn btn-ghost btn-sm" type="submit">Annuler la demande</button></form>
+</div>
+{% endif %}
+
+<div class="plans">
+  {% for code, p in plans.items %}
+  <div class="plan anim-up d{{ forloop.counter }}{% if code == partenaire.plan %} current{% elif partenaire.demande_plan_en_attente and code == partenaire.plan_souhaite %} asked{% endif %}">
+    {% if code == partenaire.plan %}<span class="flag">Plan actuel</span>{% elif partenaire.demande_plan_en_attente and code == partenaire.plan_souhaite %}<span class="flag">Demandé</span>{% endif %}
+    <h3>{{ p.label }}</h3>
+    <div class="price">{% if p.prix_mensuel_fcfa is None %}Sur devis{% elif p.prix_mensuel_fcfa == 0 %}0 F{% else %}{{ p.prix_mensuel_fcfa|floatformat:"0g" }} F<small> /mois</small>{% endif %}</div>
+    <div class="comm">{% if p.commission_pourcentage %}+ {{ p.commission_pourcentage }} % par commande{% endif %}</div>
+    <ul>
+      <li>✓ {% if p.quota_requetes_mois %}{{ p.quota_requetes_mois|floatformat:"0g" }} requêtes/mois{% else %}Requêtes illimitées{% endif %}</li>
+      <li>✓ Lecture du catalogue</li>
+      <li {% if not p.ecriture_commandes %}class="no"{% endif %}>{% if p.ecriture_commandes %}✓{% else %}–{% endif %} Création de commandes</li>
+      <li {% if not p.environnement_live %}class="no"{% endif %}>{% if p.environnement_live %}✓{% else %}–{% endif %} Environnement live</li>
+      <li {% if not p.webhooks %}class="no"{% endif %}>{% if p.webhooks %}✓{% else %}–{% endif %} Webhooks</li>
+    </ul>
+    {% if code == partenaire.plan %}
+      <button class="btn btn-ghost btn-block" disabled>Plan actuel</button>
+    {% elif partenaire.demande_plan_en_attente and code == partenaire.plan_souhaite %}
+      <button class="btn btn-ghost btn-block" disabled>Demande en cours</button>
+    {% else %}
+      <form method="post" onsubmit="return confirm('Demander le passage au plan {{ p.label }} ?');">{% csrf_token %}<input type="hidden" name="plan" value="{{ code }}">
+        <button type="submit" class="btn {% if code == 'business' %}btn-primary{% else %}btn-ghost{% endif %} btn-block">{% if p.prix_mensuel_fcfa is None %}Demander un devis{% else %}Demander ce plan{% endif %}</button></form>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+<p class="xs muted" style="margin-top:16px">Une rétrogradation désactive immédiatement les fonctions non incluses (ex. clés live, webhooks). Questions de facturation : <a href="mailto:menu@cambus.cm">menu@cambus.cm</a>.</p>
+{% endblock %}

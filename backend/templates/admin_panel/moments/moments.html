@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+{% block title %}Moments de repas — Menu Admin{% endblock %}
+{% block topbar_title %}Moments de repas{% endblock %}
+
+{% block extra_css %}
+<style>
+  .mo-grille { display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:22px; align-items:start; }
+  @media (max-width: 1000px) { .mo-grille { grid-template-columns:1fr; } }
+  .mo-ligne { display:flex; align-items:center; gap:12px; padding:12px 14px; border-bottom:1px solid var(--border); }
+  .mo-ligne:last-child { border-bottom:none; }
+  .mo-ligne.inactif { opacity:.5; }
+  .mo-ic { width:40px; height:40px; border-radius:12px; background:var(--accent-orange-dim); color:#f7a03b; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .mo-ic svg { width:20px; height:20px; }
+  .mo-nom { font-weight:700; color:var(--text-primary); }
+  .mo-sous { font-size:.74rem; color:var(--text-secondary); margin-top:2px; }
+  .mo-actions { margin-left:auto; display:flex; gap:5px; }
+  .mo-actions form { display:inline; }
+  .mo-btn { width:32px; height:32px; padding:0; display:inline-flex; align-items:center; justify-content:center; }
+  .ic-grille { display:grid; grid-template-columns:repeat(auto-fill,minmax(50px,1fr)); gap:6px; max-height:220px; overflow-y:auto; padding:2px; }
+  .ic-opt { display:flex; align-items:center; justify-content:center; height:44px; border-radius:10px; border:1px solid var(--border); cursor:pointer; color:var(--text-secondary); }
+  .ic-opt input { display:none; } .ic-opt svg { width:20px; height:20px; }
+  .ic-opt:has(input:checked) { background:rgba(242,106,27,.16); border-color:#f26a1b; color:#f7a03b; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="breadcrumb anim-fade-up">
+  <a href="{% url 'core:banniere_moment_list' %}">Bannières horaires</a>
+  <span class="breadcrumb-sep">›</span>
+  <span class="breadcrumb-current">Moments de repas</span>
+</div>
+<div class="page-header anim-fade-up">
+  <div>
+    <h1 class="page-title">Moments de repas</h1>
+    <p class="page-subtitle">Proposés aux restaurants dans le formulaire de plat ; chaque bannière horaire affiche les plats de ses moments</p>
+  </div>
+</div>
+
+<div class="mo-grille">
+  <div class="glass-card" style="padding:6px 0;">
+    {% for m in moments %}
+    <div class="mo-ligne {% if not m.is_active %}inactif{% endif %}">
+      <div class="mo-ic"><i data-lucide="{{ m.icone|default:'clock' }}"></i></div>
+      <div>
+        <div class="mo-nom">{{ m.nom }}{% if not m.is_active %} <span class="badge badge-gray">Masqué</span>{% endif %}</div>
+        <div class="mo-sous">{{ m.nb_plats }} plat{{ m.nb_plats|pluralize }} · {{ m.nb_bannieres }} bannière{{ m.nb_bannieres|pluralize }}</div>
+      </div>
+      <div class="mo-actions">
+        <form method="post">{% csrf_token %}<input type="hidden" name="pk" value="{{ m.pk }}"><button name="action" value="monter" class="btn btn-secondary btn-sm mo-btn" title="Monter" {% if forloop.first %}disabled{% endif %}>↑</button></form>
+        <form method="post">{% csrf_token %}<input type="hidden" name="pk" value="{{ m.pk }}"><button name="action" value="descendre" class="btn btn-secondary btn-sm mo-btn" title="Descendre" {% if forloop.last %}disabled{% endif %}>↓</button></form>
+        <button type="button" class="btn btn-secondary btn-sm" data-editer='{"pk":{{ m.pk }},"nom":"{{ m.nom|escapejs }}","icone":"{{ m.icone|escapejs }}","is_active":{{ m.is_active|yesno:"true,false" }}}'>Modifier</button>
+        <form method="post">{% csrf_token %}<input type="hidden" name="pk" value="{{ m.pk }}"><button name="action" value="basculer" class="btn btn-secondary btn-sm">{% if m.is_active %}Masquer{% else %}Afficher{% endif %}</button></form>
+        <form method="post" onsubmit="return confirm('Supprimer « {{ m.nom|escapejs }} » ? Les plats perdront ce moment et les bannières qui n\'ont que lui n\'afficheront plus rien.');">{% csrf_token %}<input type="hidden" name="pk" value="{{ m.pk }}"><button name="action" value="supprimer" class="btn btn-danger btn-sm mo-btn" title="Supprimer">✕</button></form>
+      </div>
+    </div>
+    {% empty %}
+    <p style="padding:30px;text-align:center;color:var(--text-secondary);">Aucun moment pour l'instant.</p>
+    {% endfor %}
+  </div>
+
+  <form method="post" class="glass-card" style="padding:24px;" id="moForm">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="enregistrer">
+    <input type="hidden" name="pk" id="moPk">
+    <div class="section-title" id="moTitre">Nouveau moment</div>
+    <div class="form-group"><label class="form-label">Nom *</label><input type="text" name="nom" id="moNom" class="input-field" maxlength="60" required placeholder="Ex : Brunch"></div>
+    <label class="form-label">Icône</label>
+    <div class="ic-grille">
+      {% for cle, libelle in icones %}
+      <label class="ic-opt" title="{{ libelle }}"><input type="radio" name="icone" value="{{ cle }}" {% if cle == 'clock' %}checked{% endif %}><i data-lucide="{{ cle }}"></i></label>
+      {% endfor %}
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:14px;cursor:pointer;"><input type="checkbox" name="is_active" id="moActif" checked> Proposé aux restaurants</label>
+    <div style="display:flex;gap:10px;margin-top:18px;">
+      <button type="button" class="btn btn-secondary" id="moAnnuler" style="display:none;">Annuler</button>
+      <button type="submit" class="btn btn-primary" style="flex:1;justify-content:center;">Enregistrer</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="https://unpkg.com/lucide@1.17.0/dist/umd/lucide.min.js"></script>
+<script>
+(function () {
+  lucide.createIcons();
+  var $ = function (id) { return document.getElementById(id); };
+  function remplir(m) {
+    $('moPk').value = m ? m.pk : ''; $('moNom').value = m ? m.nom : '';
+    $('moActif').checked = m ? m.is_active : true;
+    var ic = document.querySelector('#moForm input[name="icone"][value="' + ((m && m.icone) || 'clock') + '"]');
+    if (ic) ic.checked = true;
+    $('moTitre').textContent = m ? 'Modifier « ' + m.nom + ' »' : 'Nouveau moment';
+    $('moAnnuler').style.display = m ? '' : 'none';
+    if (m) $('moNom').focus();
+  }
+  document.querySelectorAll('[data-editer]').forEach(function (b) { b.addEventListener('click', function () { remplir(JSON.parse(b.dataset.editer)); }); });
+  $('moAnnuler').onclick = function () { remplir(null); };
+})();
+</script>
+{% endblock %}

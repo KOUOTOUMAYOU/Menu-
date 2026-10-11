@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -7,6 +7,7 @@ import * as Notifications from 'expo-notifications';
 import { AppProvider, useApp } from '../context/AppContext';
 import { ToastProvider } from '../context/ToastContext';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { AnimatedSplash } from '../components/AnimatedSplash';
 
 function ThemedStatusBar() {
   const { mode } = useApp();
@@ -55,6 +56,10 @@ function WebFrame({ children }: { children: React.ReactNode }) {
 }
 
 export default function RootLayout() {
+  // Splash animé à chaque ouverture à froid : ce layout n'est monté qu'une
+  // fois par lancement du JS (un retour d'arrière-plan ne le remonte pas).
+  // L'app se charge derrière pendant l'animation.
+  const [splashFini, setSplashFini] = useState(false);
   return (
     <ErrorBoundary>
     <SafeAreaProvider>
@@ -71,6 +76,7 @@ export default function RootLayout() {
           <Stack.Screen name="mission/[id]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="dish/[id]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="categorie/[id]" options={{ animation: 'fade', animationDuration: 280 }} />
+          <Stack.Screen name="moment/[id]" options={{ animation: 'fade', animationDuration: 280 }} />
           <Stack.Screen name="resto/[id]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="chat/[id]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="tracking" options={{ animation: 'slide_from_bottom' }} />
@@ -86,6 +92,7 @@ export default function RootLayout() {
           <Stack.Screen name="reservations" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="commandes" options={{ animation: 'slide_from_right' }} />
         </Stack>
+        {!splashFini && <AnimatedSplash onFinish={() => setSplashFini(true)} />}
       </AppProvider>
       </ToastProvider>
       </WebFrame>

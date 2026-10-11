@@ -1,52 +1,85 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}Clés API — Menu Admin{% endblock %}
 {% block topbar_title %}Clés API{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/admin_partenaires.css' %}">{% endblock %}
 
 {% block content %}
-<div class="page-header anim-fade-up">
-  <div>
-    <h1 class="page-title">Clés API</h1>
-    <p class="page-subtitle">Tous les identifiants émis, tous partenaires confondus — {{ credentials|length }} au total</p>
+<div style="margin-bottom:14px;" class="anim-fade-in">
+  <a href="{% url 'core:partenaires_list' %}" style="color:var(--text-secondary);font-size:.84rem;text-decoration:none;">← Partenaires</a>
+</div>
+
+<section class="ap-hero anim-fade-up">
+  <div style="position:relative;z-index:1;">
+    <div class="ap-eyebrow"><i></i>Sécurité des accès</div>
+    <h1>Clés API</h1>
+    <p>Tous les identifiants émis, tous partenaires confondus : usage, quotas et révocation.</p>
   </div>
-  <a href="{% url 'core:partenaires_list' %}" class="btn btn-secondary" style="margin-left:auto;">← Partenaires</a>
+</section>
+
+<div class="ap-summary ap-stagger">
+  <a class="ap-sum" href="?statut=active"><b data-count="{{ total_actives }}">{{ total_actives }}</b><span>Clés actives</span></a>
+  <a class="ap-sum" href="?environnement=live"><b data-count="{{ total_live }}">{{ total_live }}</b><span>Live actives</span></a>
+  <a class="ap-sum" href="?environnement=sandbox"><b data-count="{{ total_sandbox }}">{{ total_sandbox }}</b><span>Sandbox actives</span></a>
+  <div class="ap-sum"><b data-count="{{ total_requetes }}">{{ total_requetes }}</b><span>Requêtes ce mois</span></div>
+  <div class="ap-sum {% if proches_quota %}warn{% endif %}"><b>{{ proches_quota }}</b><span title="≥ 80 % du quota mensuel">Près du quota</span></div>
+  <div class="ap-sum"><b>{{ jamais_utilisees }}</b><span>Jamais utilisées</span></div>
 </div>
 
-<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
-  <a href="{% url 'core:partenaire_api_keys_list' %}" class="btn {% if not statut_filtre %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">Toutes</a>
-  <a href="{% url 'core:partenaire_api_keys_list' %}?statut=active" class="btn {% if statut_filtre == 'active' %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">Actives</a>
-  <a href="{% url 'core:partenaire_api_keys_list' %}?statut=revoquee" class="btn {% if statut_filtre == 'revoquee' %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">Révoquées</a>
-  <span style="width:1px;background:var(--border);"></span>
-  <a href="{% url 'core:partenaire_api_keys_list' %}?environnement=sandbox" class="btn {% if environnement_filtre == 'sandbox' %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">Sandbox</a>
-  <a href="{% url 'core:partenaire_api_keys_list' %}?environnement=live" class="btn {% if environnement_filtre == 'live' %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">Live</a>
+<div class="ap-toolbar anim-fade-up">
+  <nav class="ap-seg" aria-label="Filtrer">
+    <a href="{% url 'core:partenaire_api_keys_list' %}{% if q %}?q={{ q|urlencode }}{% endif %}" class="{% if not statut_filtre and not environnement_filtre %}on{% endif %}">Toutes</a>
+    <a href="?statut=active{% if q %}&q={{ q|urlencode }}{% endif %}" class="{% if statut_filtre == 'active' %}on{% endif %}">Actives</a>
+    <a href="?statut=revoquee{% if q %}&q={{ q|urlencode }}{% endif %}" class="{% if statut_filtre == 'revoquee' %}on{% endif %}">Révoquées</a>
+    <a href="?environnement=sandbox{% if q %}&q={{ q|urlencode }}{% endif %}" class="{% if environnement_filtre == 'sandbox' %}on{% endif %}">Sandbox</a>
+    <a href="?environnement=live{% if q %}&q={{ q|urlencode }}{% endif %}" class="{% if environnement_filtre == 'live' %}on{% endif %}">Live</a>
+  </nav>
+  <form method="get" class="filter-bar">
+    {% if statut_filtre %}<input type="hidden" name="statut" value="{{ statut_filtre }}">{% endif %}
+    {% if environnement_filtre %}<input type="hidden" name="environnement" value="{{ environnement_filtre }}">{% endif %}
+    <div class="input-search-wrapper">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" name="q" value="{{ q }}" placeholder="Clé ou partenaire…" class="input-search" data-autosubmit>
+    </div>
+  </form>
 </div>
 
-<div class="table-wrapper">
+<div class="table-wrapper anim-fade-up" style="overflow-x:auto;">
   {% if credentials %}
-  <table>
-    <thead><tr><th>Clé</th><th>Partenaire</th><th>Plan</th><th>Environnement</th><th>Statut</th><th>Usage ce mois</th><th>Dernière utilisation</th><th></th></tr></thead>
+  <table class="ap-table">
+    <thead><tr><th>Partenaire</th><th>Clé</th><th>Env.</th><th>Usage ce mois</th><th>Dernier appel</th><th>Statut</th><th></th></tr></thead>
     <tbody>
-      {% for row in credentials %}
-      <tr>
-        <td><code>{{ row.obj.api_key }}</code></td>
-        <td><a href="{% url 'core:partenaire_detail' row.obj.partenaire_id %}">{{ row.obj.partenaire.nom_commercial }}</a></td>
-        <td><span class="badge badge-gray">{{ row.obj.partenaire.plan_config.label }}</span></td>
-        <td>{{ row.obj.get_environnement_display }}</td>
-        <td>{% if row.obj.statut == 'active' %}<span class="badge badge-green">Active</span>{% else %}<span class="badge badge-gray">Révoquée</span>{% endif %}</td>
-        <td style="font-size:0.8rem;">
-          {{ row.obj.requetes_mois_courant }}{% if row.quota %} / {{ row.quota }} ({{ row.pourcentage }}%){% else %} (illimité){% endif %}
-        </td>
-        <td style="color:var(--text-muted);font-size:0.8rem;">{{ row.obj.derniere_utilisation|date:"d/m/Y H:i"|default:"jamais" }}</td>
+      {% for row in credentials %}{% with c=row.obj %}
+      <tr class="anim-fade-up {% if c.statut != 'active' %}dim{% endif %}" style="animation-delay:{{ forloop.counter0 }}0ms;">
         <td>
-          {% if row.obj.statut == 'active' %}
-          <form method="post" action="{% url 'core:partenaire_credential_revoquer' row.obj.pk %}" onsubmit="return confirm('Révoquer cette clé ?');">{% csrf_token %}<button class="btn btn-danger btn-sm">Révoquer</button></form>
+          <a href="{% url 'core:partenaire_detail' c.partenaire_id %}#acces" class="ap-who ap-row-link" style="min-width:180px;">
+            <span class="ap-avatar {{ c.partenaire.couleur_avatar }}" style="width:32px;height:32px;font-size:.8rem;">{{ c.partenaire.nom_commercial|slice:":1"|upper }}</span>
+            <span><strong>{{ c.partenaire.nom_commercial }}</strong><small><span class="ap-plan {{ c.partenaire.plan }}" style="font-size:.64rem;padding:1px 7px;">{{ c.partenaire.plan_config.label }}</span></small></span>
+          </a>
+        </td>
+        <td><span class="ap-key">{{ c.api_key|slice:":24" }}…<button type="button" class="ap-copy" data-copy="{{ c.api_key }}" title="Copier la clé complète"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></span>
+          <div style="color:var(--text-muted);font-size:0.7rem;margin-top:4px;">émise le {{ c.created_at|date:"d/m/Y" }}</div></td>
+        <td><span class="ap-env {{ c.environnement }}">{{ c.environnement }}</span></td>
+        <td>
+          <div class="ap-usage">
+            <div class="t"><span><b>{{ row.usage }}</b>{% if row.quota %} / {{ row.quota }}{% endif %}</span><span>{% if row.quota %}{{ row.pourcentage }} %{% else %}illimité{% endif %}</span></div>
+            {% if row.quota %}<div class="ap-bar {% if row.pourcentage >= 90 %}crit{% elif row.pourcentage >= 70 %}warn{% endif %}"><i style="width:{{ row.pourcentage }}%"></i></div>{% endif %}
+          </div>
+        </td>
+        <td style="font-size:0.8rem;white-space:nowrap;">{% if c.derniere_utilisation %}il y a {{ c.derniere_utilisation|timesince }}<div style="color:var(--text-muted);font-size:.7rem;">{{ c.derniere_utilisation|date:"d/m/Y H:i" }}</div>{% else %}<span style="color:var(--text-muted);">jamais</span>{% endif %}</td>
+        <td>{% if c.statut == 'active' %}<span class="ap-status approuve">Active</span>{% else %}<span class="ap-status rejete">Révoquée</span>{% if c.revoked_at %}<div style="color:var(--text-muted);font-size:.7rem;">le {{ c.revoked_at|date:"d/m/Y" }}</div>{% endif %}{% endif %}</td>
+        <td style="text-align:right;">
+          {% if c.statut == 'active' %}
+          <form method="post" action="{% url 'core:partenaire_credential_revoquer' c.pk %}" onsubmit="return confirm('Révoquer {{ c.api_key }} ?\n\n{{ c.partenaire.nom_commercial|escapejs }} perdra l\'accès immédiatement.');">{% csrf_token %}<button class="btn btn-danger btn-sm">Révoquer</button></form>
           {% endif %}
         </td>
       </tr>
-      {% endfor %}
+      {% endwith %}{% endfor %}
     </tbody>
   </table>
   {% else %}
-  <div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="6" width="18" height="12" rx="2"/></svg><p>Aucune clé API pour ce filtre</p></div>
+  <div class="ap-empty"><svg viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg><p>Aucune clé API pour ce filtre.</p></div>
   {% endif %}
 </div>
 {% endblock %}
+{% block extra_scripts %}<script src="{% static 'js/admin_partenaires.js' %}"></script>{% endblock %}

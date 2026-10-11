@@ -78,6 +78,8 @@ export interface PlatDTO {
   nombre_commandes: number;
   nombre_likes: number;
   /** Date d'ajout du plat — sert au tri « Nouveautés ». */
+  /** Moments de repas où le plat est servi (bannières horaires). */
+  moments?: number[];
   created_at?: string;
 }
 
@@ -431,4 +433,85 @@ export interface ReservationDTO {
   code: string;
   notes: string;
   created_at: string;
+}
+
+// ─── Formulaires de collecte (popup enquête) ─────────────────
+export type QuestionCollecteType =
+  | 'texte_court' | 'texte_long' | 'choix_unique' | 'choix_multiple' | 'liste'
+  | 'grille_images' | 'note' | 'echelle' | 'oui_non' | 'nombre' | 'date';
+export type VisuelType = 'aucune' | 'icone' | 'image';
+
+export interface OptionCollecteDTO {
+  id: number;
+  libelle: string;
+  icone_type: VisuelType;
+  icone: string;        // clé Lucide (cf. lib/categoryIcons.ts)
+  image: string | null;
+}
+
+export interface QuestionCollecteDTO {
+  id: number;
+  texte: string;
+  aide: string;
+  type: QuestionCollecteType;
+  obligatoire: boolean;
+  choix_multiples: boolean;
+  icone_type: VisuelType;
+  icone: string;
+  image: string | null;
+  options: OptionCollecteDTO[];
+}
+
+export interface FormulaireCollecteDTO {
+  id: number;
+  titre: string;
+  description: string;
+  image_entete: string | null;
+  questions: QuestionCollecteDTO[];
+}
+
+/** Réponse à une question, au format attendu par l'API. */
+export interface ReponseCollecteInput {
+  question: number;
+  texte?: string;
+  nombre?: number;
+  date?: string;        // AAAA-MM-JJ
+  options?: number[];
+}
+
+// ─── Bannières horaires (moments de repas) ───────────────────
+export interface MomentRepasDTO { id: number; nom: string; icone: string }
+export type AnimationMoment =
+  | 'lever_soleil' | 'soleil_zenith' | 'apres_midi' | 'coucher_soleil'
+  | 'nuit_etoilee' | 'vapeur' | 'braises' | 'confettis' | 'aucune';
+
+export interface BanniereMomentDTO {
+  id: number;
+  moments: MomentRepasDTO[];
+  badge: string;
+  titre: string;
+  sous_titre: string;
+  texte_couleur: string;
+  icone: string;
+  bouton_texte: string;
+  bouton_fond_couleur: string;
+  bouton_texte_couleur: string;
+  fond_type: 'image' | 'couleur' | 'degrade';
+  fond_image: string | null;
+  fond_couleur: string;
+  fond_degrade_debut: string;
+  fond_degrade_fin: string;
+  voile_opacite: number;          // 0 à 80 (%)
+  animation: AnimationMoment;
+  anim_couleur_1: string;
+  anim_couleur_2: string;
+  anim_vitesse: 'lente' | 'normale' | 'rapide';
+  anim_intensite: number;         // 1 à 3
+  anim_position: 'droite' | 'gauche';
+  heure_debut: string;            // « HH:MM », heure locale du téléphone
+  heure_fin: string;
+  jours: number[];                // 0 = lundi … 6 = dimanche ; vide = tous
+  date_debut: string | null;      // AAAA-MM-JJ
+  date_fin: string | null;
+  updated_at: string;
 }

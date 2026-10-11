@@ -8,9 +8,9 @@
     "icon": "./assets/app-icon.png",
     "userInterfaceStyle": "dark",
     "splash": {
-      "image": "./assets/icon.png",
+      "image": "./assets/splash-natif.png",
       "resizeMode": "contain",
-      "backgroundColor": "#080c09"
+      "backgroundColor": "#FBF6EE"
     },
     "ios": {
       "supportsTablet": true,
@@ -70,7 +70,7 @@
       [
         "@react-native-google-signin/google-signin",
         {
-          "iosUrlScheme": "com.googleusercontent.apps.REMPLACER_PAR_IOS_URL_SCHEME"
+          "iosUrlScheme": "com.googleusercontent.apps.1049324862571-qotd3ue2nf9eonl292ihist68i026g69"
         }
       ],
       "expo-apple-authentication"

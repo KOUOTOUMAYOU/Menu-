@@ -126,7 +126,8 @@ class PaiementLivreur(models.Model):
     operateur = models.CharField(max_length=20, choices=OPERATEUR_CHOICES, default='mtn_money')
     numero = models.CharField(max_length=50, blank=True)
     statut = models.CharField(max_length=20, choices=STATUT_CHOICES, default='en_attente')
-    # Suivi du décaissement (payout CamerPay ou traitement manuel).
+    # Suivi du décaissement (agrégateur ou traitement manuel).
+    agregateur = models.CharField(max_length=20, blank=True)
     payout_reference = models.CharField(max_length=100, blank=True)
     payout_message = models.CharField(max_length=250, blank=True)
     # Déclenché automatiquement (seuil atteint) ou à la main par un admin.

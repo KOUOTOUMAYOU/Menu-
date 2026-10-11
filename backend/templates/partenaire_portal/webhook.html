@@ -1,23 +1,70 @@
 {% extends 'partenaire_portal/base.html' %}
 {% block title %}Webhook{% endblock %}
+{% block mobile_title %}Webhook{% endblock %}
 {% block content %}
-<h1>Webhook</h1>
+<div class="page-head anim-up">
+  <div><h1>Webhook</h1><p>Recevez chaque changement de statut de vos commandes en temps réel.</p></div>
+  <a href="{% url 'partenaire-documentation' %}#webhooks" target="_blank" class="btn btn-ghost btn-sm">Vérifier la signature ↗</a>
+</div>
 
 {% if not partenaire.plan_config.webhooks %}
-<div class="card">
-  <p style="color:var(--txt2);margin:0;">Votre plan « {{ partenaire.plan_config.label }} » n'inclut pas les webhooks. Contactez <a href="mailto:menu@cambus.cm">menu@cambus.cm</a> pour changer de plan.</p>
+<div class="card anim-up d1" style="text-align:center;padding:40px 24px">
+  <div style="font-size:2.2rem">🔒</div>
+  <h3 style="margin:10px 0 6px">Webhooks non inclus dans le plan {{ partenaire.plan_config.label }}</h3>
+  <p class="muted small" style="max-width:440px;margin:0 auto 18px">Disponibles avec les plans Business et Scale. En attendant, suivez vos commandes avec <code class="inline">GET /commandes/{id}</code>.</p>
+  <a href="{% url 'partner_portal:plan' %}" class="btn btn-primary">Voir les plans</a>
 </div>
 {% else %}
-<div class="card">
-  <h3>Notification de changement de statut de commande</h3>
-  <p style="color:var(--txt2);font-size:.85rem;">Chaque changement de statut d'une de vos commandes déclenche un POST signé vers cette URL — voir la <a href="{% url 'partenaire-documentation' %}#webhooks" target="_blank">recette de vérification</a>.</p>
-  {% if webhook %}<p>URL actuelle : <code>{{ webhook.url }}</code> — {% if webhook.actif %}<span class="badge green">Actif</span>{% else %}<span class="badge gray">Inactif</span>{% endif %}</p>{% endif %}
-  <form method="post" class="row">
-    {% csrf_token %}
-    <input type="url" name="url" placeholder="https://votre-app.example/webhooks/eeuez" value="{{ webhook.url|default:'' }}" required>
-    <button type="submit">{% if webhook %}Remplacer{% else %}Configurer{% endif %}</button>
-  </form>
-  <p style="font-size:.78rem;color:var(--txt2);margin-top:10px;">Remplacer génère un NOUVEAU secret de signature, affiché une seule fois.</p>
+<div class="grid-main">
+  <div class="stack">
+    <div class="card anim-up d1">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <h3 class="card-title" style="margin:0">Point de terminaison</h3>
+        {% if webhook %}{% if webhook.actif %}<span class="badge badge-green">Actif</span>{% else %}<span class="badge badge-gray">Inactif</span>{% endif %}{% endif %}
+      </div>
+      <p class="card-sub" style="margin-top:6px">URL HTTPS de votre serveur qui recevra les <code class="inline">POST</code> signés.</p>
+      <form method="post" {% if webhook %}onsubmit="return confirm('Remplacer le webhook ?\n\nUn NOUVEAU secret de signature sera généré : mettez-le à jour sur votre serveur.');"{% endif %}>
+        {% csrf_token %}
+        <div class="field"><label for="w-url">URL</label><input id="w-url" type="url" name="url" placeholder="https://votre-app.example/webhooks/menu" value="{{ webhook.url|default:'' }}" required pattern="https://.*"></div>
+        <button type="submit" class="btn btn-primary">{% if webhook %}Remplacer et régénérer le secret{% else %}Activer le webhook{% endif %}</button>
+      </form>
+    </div>
+
+    <div class="card anim-up d2" style="padding:0;overflow:hidden">
+      <div style="padding:20px 22px 6px"><h3 class="card-title">Derniers envois</h3><p class="card-sub" style="margin-bottom:8px">Les 20 plus récents. Un échec n'est pas relancé automatiquement en v1 : rattrapez-le via <code class="inline">GET /commandes/{id}</code>.</p></div>
+      {% if deliveries %}
+      <div style="overflow-x:auto"><table class="tbl">
+        <thead><tr><th>Date</th><th>Commande</th><th>Statut envoyé</th><th>Résultat</th></tr></thead>
+        <tbody>
+        {% for d in deliveries %}
+          <tr>
+            <td class="small" style="white-space:nowrap">{{ d.created_at|date:"d/m H:i:s" }}</td>
+            <td><code class="inline">{{ d.payload.reference_externe|default:d.commande_id }}</code></td>
+            <td class="mono small">{{ d.payload.statut }}</td>
+            <td>{% if d.statut_envoi == 'envoye' %}<span class="badge badge-green">{{ d.dernier_code_http }}</span>{% elif d.statut_envoi == 'echec' %}<span class="badge badge-red" title="{{ d.derniere_erreur }}">Échec{% if d.dernier_code_http %} {{ d.dernier_code_http }}{% endif %}</span><div class="xs muted" style="margin-top:3px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.derniere_erreur }}</div>{% else %}<span class="badge badge-gray">En attente</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% else %}
+      <div class="empty"><p class="small">Aucun envoi pour l'instant — le premier partira au prochain changement de statut d'une de vos commandes.</p></div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="card anim-up d2">
+      <h3 class="card-title">Exemple de requête reçue</h3>
+      <div class="code" style="margin:10px 0 0"><div class="code-head"><span class="code-title">POST · application/json</span><button class="copy-btn" data-copy-code>Copier</button></div><pre>{
+  "commande_id": 981,
+  "reference_externe": "ORD-2026-000123",
+  "statut": "acceptee",
+  "montant_total": 10800,
+  "timestamp": 1791720000
+}</pre></div>
+      <p class="small muted" style="margin:12px 0 0">En-tête <code class="inline">X-Menu-Signature</code> = HMAC-SHA256(secret webhook, <code class="inline">commande_id|reference_externe|statut|timestamp</code>). Répondez <code class="inline">2xx</code> en moins de 3 s.</p>
+    </div>
+  </div>
 </div>
 {% endif %}
 {% endblock %}

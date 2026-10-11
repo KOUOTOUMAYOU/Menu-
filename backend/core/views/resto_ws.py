@@ -21,7 +21,7 @@ from core.models import (
     Conversation, Message, Favori, Abonnement, RetraitFonds, AuditLog,
     RestaurantMedia, Reservation,
     Publication, PublicationMedia, PublicationCommentaire, PublicationLike,
-    GroupeComplement, OptionComplement, ElementInclus,
+    GroupeComplement, OptionComplement, ElementInclus, MomentRepas,
 )
 from core import fidelite
 from core.delivery import parser_bareme_livraison, remplacer_bareme_livraison
@@ -57,12 +57,14 @@ def resto_required(view):
 
 
 def _solde_disponible(resto):
-    """Gains cumulés (commandes livrées ou récupérées sur place) − retraits non refusés."""
+    """Gains cumulés (commandes livrées ou récupérées sur place) − retraits non
+    refusés − part des remboursements clients imputée au restaurant (litiges)."""
+    from core.paiements.remboursements import part_restaurant_imputee
     gains = resto.commandes.filter(
         statut__in=Commande.STATUTS_FINALISES,
     ).aggregate(t=Sum('montant_restaurant'))['t'] or 0
     retire = resto.retraits.exclude(statut='refuse').aggregate(t=Sum('montant'))['t'] or 0
-    return float(gains) - float(retire)
+    return float(gains) - float(retire) - part_restaurant_imputee(resto)
 
 
 # ─── DASHBOARD ───────────────────────────────────────────────
@@ -339,6 +341,7 @@ def enregistrer_plat(request, plat, resto, admin=False):
     for f in request.FILES.getlist('photos'):
         PlatImage.objects.create(plat=plat, image=f)
 
+    plat.moments.set(MomentRepas.objects.filter(pk__in=request.POST.getlist('moments')))
     _enregistrer_complements(plat, request.POST)
     _enregistrer_inclus(plat, request.POST)
     return plat
@@ -353,6 +356,11 @@ def contexte_formulaire_plat(plat, resto):
             Q(is_active=True) | Q(pk=plat.categorie_id if plat else None)
         ).order_by('ordre', 'id'),
         'types_plat': Plat.TYPE_PLAT_CHOICES,
+        # Moments actifs (+ ceux déjà cochés, même désactivés, pour ne pas les perdre)
+        'moments': MomentRepas.objects.filter(
+            Q(is_active=True) | Q(pk__in=plat.moments.values('pk') if plat else [])
+        ),
+        'moments_coches': set(plat.moments.values_list('pk', flat=True)) if plat else set(),
         'groupes': (
             plat.groupes_complements.prefetch_related('options') if plat else []
         ),

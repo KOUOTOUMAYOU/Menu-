@@ -1,0 +1,135 @@
+{% extends 'base.html' %}
+{% block title %}Collecte de données — Menu Admin{% endblock %}
+{% block topbar_title %}Collecte de données{% endblock %}
+
+{% block extra_css %}
+<style>
+  .fc-grille { display:grid; grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:18px; }
+  .fc-carte { padding:18px; display:flex; flex-direction:column; gap:14px; transition:transform .2s, border-color .2s; animation:fcIn .35s ease both; }
+  .fc-carte:hover { transform:translateY(-3px); border-color:var(--border-hover); }
+  @keyframes fcIn { from { opacity:0; transform:translateY(10px); } }
+  .fc-tete { display:flex; gap:12px; align-items:flex-start; }
+  .fc-vignette { width:52px; height:52px; border-radius:14px; flex-shrink:0; background:linear-gradient(135deg,#f7891b,#1f8a4c);
+                 background-size:cover; background-position:center; display:flex; align-items:center; justify-content:center; color:#fff; font-size:1.3rem; }
+  .fc-titre { font-weight:700; color:var(--text-primary); line-height:1.3; }
+  .fc-sous { color:var(--text-secondary); font-size:.78rem; margin-top:3px; }
+  .fc-chiffres { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .fc-chiffre { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:10px; text-align:center; }
+  .fc-chiffre b { display:block; font-size:1.25rem; color:var(--text-primary); }
+  .fc-chiffre span { font-size:.68rem; color:var(--text-secondary); text-transform:uppercase; letter-spacing:.04em; }
+  .fc-barre { height:6px; border-radius:3px; background:var(--bg-tertiary); overflow:hidden; display:flex; }
+  .fc-barre i { display:block; height:100%; }
+  .fc-meta { display:flex; flex-wrap:wrap; gap:5px; }
+  .fc-meta .badge { font-size:.7rem; }
+  .fc-actions { display:flex; gap:6px; align-items:center; border-top:1px solid var(--border); padding-top:12px; flex-wrap:wrap; }
+  .fc-actions form { display:inline; }
+  .fc-actions .droite { margin-left:auto; display:flex; gap:6px; }
+  .fc-vide { text-align:center; padding:56px 20px; }
+  .fc-modal { position:fixed; inset:0; z-index:200; background:rgba(0,0,0,.55); backdrop-filter:blur(4px); display:none; align-items:center; justify-content:center; padding:20px; }
+  .fc-modal.ouvert { display:flex; }
+  .fc-modal .glass-card { max-width:420px; width:100%; padding:24px; text-align:center; animation:fcBoite .25s cubic-bezier(.2,1.2,.4,1); }
+  @keyframes fcBoite { from { transform:scale(.92); opacity:0; } }
+  .fc-modal p { color:var(--text-secondary); font-size:.86rem; margin-top:6px; }
+  .fc-modal .boutons { display:flex; gap:10px; margin-top:18px; } .fc-modal .boutons .btn { flex:1; justify-content:center; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header anim-fade-up">
+  <div>
+    <h1 class="page-title">Collecte de données</h1>
+    <p class="page-subtitle">Formulaires affichés en popup aux clients à l'ouverture de l'app — un seul par ouverture, le plus prioritaire d'abord</p>
+  </div>
+  <div style="margin-left:auto;display:flex;gap:10px;flex-wrap:wrap;">
+    <a href="{% url 'core:zone_list' %}" class="btn btn-secondary">◎ Zones de ciblage</a>
+    <a href="{% url 'core:formulaire_create' %}" class="btn btn-primary">+ Nouveau formulaire</a>
+  </div>
+</div>
+
+{% if formulaires %}
+<div class="fc-grille">
+  {% for f in formulaires %}
+  <div class="glass-card fc-carte" style="animation-delay:{{ forloop.counter0|stringformat:'d' }}0ms;">
+    <div class="fc-tete">
+      <div class="fc-vignette" {% if f.image_entete %}style="background-image:url('{{ f.image_entete.url }}');"{% endif %}>{% if not f.image_entete %}📋{% endif %}</div>
+      <div style="flex:1;min-width:0;">
+        <div class="fc-titre">{{ f.titre }}</div>
+        <div class="fc-sous">{{ f.nb_questions }} question{{ f.nb_questions|pluralize }} · priorité {{ f.priorite }}
+          {% if f.date_debut or f.date_fin %} · {% if f.date_debut %}du {{ f.date_debut|date:"d/m/Y" }}{% endif %}{% if f.date_fin %} au {{ f.date_fin|date:"d/m/Y" }}{% endif %}{% endif %}
+        </div>
+      </div>
+      <span class="badge {{ f.etat_badge }}">{{ f.etat_libelle }}</span>
+    </div>
+
+    <div class="fc-chiffres">
+      <div class="fc-chiffre"><b>{{ f.nb_completes }}{% if f.plafond_reponses %}<small style="font-size:.7rem;color:var(--text-secondary);">/{{ f.plafond_reponses }}</small>{% endif %}</b><span>Complétés</span></div>
+      <div class="fc-chiffre"><b>{{ f.nb_non_interesses }}</b><span>Non intéressés</span></div>
+      <div class="fc-chiffre"><b>{% if f.taux is not None %}{{ f.taux }}%{% else %}—{% endif %}</b><span>Complétion</span></div>
+    </div>
+    {% if f.taux is not None %}
+    <div class="fc-barre" title="Complétés / non intéressés">
+      <i style="width:{{ f.taux }}%;background:var(--accent-green);"></i>
+      <i style="flex:1;background:var(--accent-orange);opacity:.55;"></i>
+    </div>
+    {% endif %}
+
+    <div class="fc-meta">
+      {% for c in f.resume_ciblage %}<span class="badge badge-blue">{{ c }}</span>{% empty %}<span class="badge badge-gray">🌍 Tous les clients</span>{% endfor %}
+      {% if f.reaffichage == 'apres_jours' %}<span class="badge badge-gray">↻ Ré-affiché après {{ f.reaffichage_jours }} j</span>{% endif %}
+    </div>
+
+    <div class="fc-actions">
+      <a href="{% url 'core:formulaire_analytique' f.pk %}" class="btn btn-primary btn-sm">📊 Analytique</a>
+      <a href="{% url 'core:formulaire_reponses' f.pk %}" class="btn btn-secondary btn-sm">Réponses</a>
+      <div class="droite">
+        <form method="post" action="{% url 'core:formulaire_toggle' f.pk %}">{% csrf_token %}
+          <button class="btn {% if f.is_active %}btn-amber{% else %}btn-secondary{% endif %} btn-sm">{% if f.is_active %}Pause{% else %}Diffuser{% endif %}</button>
+        </form>
+        <a href="{% url 'core:formulaire_edit' f.pk %}" class="btn btn-secondary btn-sm">Modifier</a>
+        <form method="post" action="{% url 'core:formulaire_delete' f.pk %}" data-confirmer="{{ f.titre }}">{% csrf_token %}
+          <button class="btn btn-danger btn-sm" title="Supprimer">✕</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="glass-card fc-vide">
+  <div style="font-size:2.4rem;margin-bottom:10px;">📋</div>
+  <p style="color:var(--text-primary);font-weight:700;">Aucun formulaire pour l'instant</p>
+  <p style="color:var(--text-secondary);margin-top:4px;">Posez des questions à vos clients (avis, habitudes, attentes) : elles s'afficheront en popup dans l'application.</p>
+  <a href="{% url 'core:formulaire_create' %}" class="btn btn-primary" style="margin-top:16px;">+ Créer un formulaire</a>
+</div>
+{% endif %}
+
+<div class="fc-modal" id="fcModal">
+  <div class="glass-card">
+    <h3 style="color:var(--text-primary);">Supprimer « <span id="fcNom"></span> » ?</h3>
+    <p>Le formulaire et <strong>toutes ses réponses</strong> seront supprimés définitivement. Pour simplement arrêter la diffusion, utilisez « Pause ».</p>
+    <div class="boutons">
+      <button type="button" class="btn btn-secondary" id="fcNon">Annuler</button>
+      <button type="button" class="btn btn-danger" id="fcOui">Supprimer</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var modal = document.getElementById('fcModal'), cible = null;
+  document.querySelectorAll('form[data-confirmer]').forEach(function (f) {
+    f.addEventListener('submit', function (e) {
+      if (f._ok) return;
+      e.preventDefault(); cible = f;
+      document.getElementById('fcNom').textContent = f.dataset.confirmer;
+      modal.classList.add('ouvert');
+    });
+  });
+  function fermer() { modal.classList.remove('ouvert'); cible = null; }
+  document.getElementById('fcNon').onclick = fermer;
+  modal.addEventListener('click', function (e) { if (e.target === modal) fermer(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') fermer(); });
+  document.getElementById('fcOui').onclick = function () { if (cible) { cible._ok = true; cible.submit(); } };
+})();
+</script>
+{% endblock %}

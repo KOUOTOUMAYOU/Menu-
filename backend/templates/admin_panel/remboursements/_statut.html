@@ -1,0 +1,1 @@
+{% if r.statut == 'rembourse' %}<span class="py-pill py-ok">Remboursé</span>{% elif r.statut == 'en_cours' %}<span class="py-pill py-info">En cours</span>{% elif r.statut == 'a_traiter' %}<span class="py-pill py-warn">À verser à la main</span>{% else %}<span class="py-pill py-err">Échoué</span>{% endif %}

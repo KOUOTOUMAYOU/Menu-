@@ -132,6 +132,12 @@ class Partenaire(models.Model):
     description_cas_usage = models.TextField()
 
     plan = models.CharField(max_length=20, choices=PLAN_CHOICES, default=PLAN_DECOUVERTE)
+    # Plan DEMANDÉ par le partenaire — à la candidature, puis via le portail
+    # (demande de changement). Jamais appliqué automatiquement : `plan` reste
+    # la seule source de vérité pour les droits, l'admin tranche (voir
+    # partenaires_admin.partenaire_decider / partenaire_plan_changer).
+    plan_souhaite = models.CharField(max_length=20, choices=PLAN_CHOICES, blank=True)
+    plan_souhaite_le = models.DateTimeField(null=True, blank=True)
     statut = models.CharField(max_length=20, choices=STATUT_CHOICES, default=STATUT_EN_ATTENTE)
     motif_rejet = models.TextField(blank=True)
     motif_suspension = models.TextField(blank=True)
@@ -164,6 +170,20 @@ class Partenaire(models.Model):
     @property
     def plan_config(self):
         return PLANS.get(self.plan, PLANS[PLAN_DECOUVERTE])
+
+    @property
+    def couleur_avatar(self):
+        """Classe CSS stable (c0…c5) pour distinguer les partenaires d'un coup d'œil (admin)."""
+        return f"c{(self.pk or 0) % 6}"
+
+    @property
+    def plan_souhaite_config(self):
+        return PLANS.get(self.plan_souhaite)
+
+    @property
+    def demande_plan_en_attente(self):
+        """Vrai si le partenaire a demandé un plan différent de celui qu'il a."""
+        return bool(self.plan_souhaite) and self.plan_souhaite != self.plan
 
     def approuver(self, admin):
         self.statut = self.STATUT_APPROUVE

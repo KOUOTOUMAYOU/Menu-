@@ -1,57 +1,126 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}Partenaires API — Menu Admin{% endblock %}
 {% block topbar_title %}Partenaires API{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/admin_partenaires.css' %}">{% endblock %}
 
 {% block content %}
-<div class="page-header anim-fade-up">
-  <div>
-    <h1 class="page-title">Partenaires API</h1>
-    <p class="page-subtitle">Candidatures KYB et accès à l'API Partenaires — {{ partenaires.count }} au total</p>
+<section class="ap-hero anim-fade-up">
+  <div style="position:relative;z-index:1;">
+    <div class="ap-eyebrow"><i></i>API Partenaires · v1</div>
+    <h1>Partenaires &amp; intégrations</h1>
+    <p>Revue KYB, plans tarifaires et accès des plateformes tierces à l'API.</p>
   </div>
-  <a href="{% url 'core:partenaire_api_keys_list' %}" class="btn btn-secondary" style="margin-left:auto;">Clés API →</a>
-</div>
+  <div class="ap-hero-actions">
+    <a href="{% url 'partenaire-documentation' %}" target="_blank" rel="noopener" class="btn btn-secondary">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Documentation</a>
+    <a href="{% url 'core:partenaire_api_keys_list' %}" class="btn btn-primary">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>Toutes les clés API</a>
+  </div>
+</section>
 
-<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
-  <a href="{% url 'core:partenaires_list' %}" class="btn {% if not statut_filtre %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">Tous</a>
-  {% for f in filtres %}
-  <a href="{% url 'core:partenaires_list' %}?statut={{ f.code }}" class="btn {% if statut_filtre == f.code %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">
-    {{ f.label }} ({{ f.count }})
+<div class="kpi-grid ap-stagger">
+  <a href="{% url 'core:partenaires_list' %}" class="kpi-card" style="--kpi-color:var(--accent-blue);--kpi-bg:var(--accent-blue-dim);--kpi-glow:var(--glow-blue);text-decoration:none;">
+    <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+    <div class="kpi-value" data-count="{{ kpis.total }}">{{ kpis.total }}</div>
+    <div class="kpi-label">Partenaires</div>
+    <div class="kpi-sub">{{ kpis.approuves }} approuvé{{ kpis.approuves|pluralize }}</div>
   </a>
-  {% endfor %}
+  <a href="{% url 'core:partenaires_list' %}?statut=en_attente" class="kpi-card" style="--kpi-color:var(--accent-amber);--kpi-bg:var(--accent-amber-dim);--kpi-glow:var(--glow-amber);text-decoration:none;">
+    <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+    <div class="kpi-value" data-count="{{ kpis.a_examiner }}">{{ kpis.a_examiner }}</div>
+    <div class="kpi-label">À examiner</div>
+    <div class="kpi-sub">{% if kpis.a_examiner %}Candidatures en attente de revue{% else %}Aucune revue en attente{% endif %}</div>
+  </a>
+  <a href="{% url 'core:partenaires_list' %}?demandes=1" class="kpi-card" style="--kpi-color:var(--accent-orange);--kpi-bg:var(--accent-orange-dim);--kpi-glow:var(--glow-orange);text-decoration:none;">
+    <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></div>
+    <div class="kpi-value" data-count="{{ kpis.demandes_plan }}">{{ kpis.demandes_plan }}</div>
+    <div class="kpi-label">Demandes de plan</div>
+    <div class="kpi-sub">Changements demandés depuis le portail</div>
+  </a>
+  <a href="{% url 'core:partenaire_api_keys_list' %}?statut=active" class="kpi-card" style="--kpi-color:var(--accent-green);--kpi-bg:var(--accent-green-dim);--kpi-glow:var(--glow-green);text-decoration:none;">
+    <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+    <div class="kpi-value" data-count="{{ kpis.requetes_mois }}">{{ kpis.requetes_mois }}</div>
+    <div class="kpi-label">Requêtes ce mois</div>
+    <div class="kpi-sub">{{ kpis.cles_actives }} clé{{ kpis.cles_actives|pluralize }} active{{ kpis.cles_actives|pluralize }}</div>
+  </a>
 </div>
 
-<div class="table-wrapper">
+{% if kpis.approuves %}
+<div class="glass-card ap-card anim-fade-up" style="padding:18px 22px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+    <strong style="font-size:.9rem;color:var(--text-primary);">Répartition des partenaires actifs par plan</strong>
+    <span style="font-size:.78rem;color:var(--text-muted);">{{ kpis.approuves }} partenaire{{ kpis.approuves|pluralize }} approuvé{{ kpis.approuves|pluralize }}</span>
+  </div>
+  <div class="ap-split">{% for r in repartition_plans %}{% if r.count %}<span class="{{ r.code }}" style="width:{{ r.pourcentage }}%" title="{{ r.label }} : {{ r.count }}"></span>{% endif %}{% endfor %}</div>
+  <div class="ap-legend">{% for r in repartition_plans %}<a href="?plan={{ r.code }}" style="color:inherit;text-decoration:none;"><i class="ap-split-{{ r.code }}" style="background:{% if r.code == 'decouverte' %}#71717A{% elif r.code == 'croissance' %}var(--accent-green){% elif r.code == 'business' %}var(--accent-orange){% else %}var(--accent-purple){% endif %}"></i>{{ r.label }} <b style="color:var(--text-primary);">{{ r.count }}</b></a>{% endfor %}</div>
+</div>
+{% endif %}
+
+<div class="ap-toolbar anim-fade-up">
+  <nav class="ap-seg" aria-label="Filtrer par statut">
+    <a href="?{% if q %}q={{ q|urlencode }}&{% endif %}{% if plan_filtre %}plan={{ plan_filtre }}{% endif %}" class="{% if not statut_filtre and not demandes_filtre %}on{% endif %}">Tous <span class="n">{{ kpis.total }}</span></a>
+    {% for f in filtres %}
+    <a href="?statut={{ f.code }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if plan_filtre %}&plan={{ plan_filtre }}{% endif %}" class="{% if statut_filtre == f.code %}on{% endif %}">{{ f.label }} <span class="n">{{ f.count }}</span></a>
+    {% endfor %}
+    <a href="?demandes=1" class="{% if demandes_filtre %}on{% endif %}">Demandes de plan <span class="n">{{ kpis.demandes_plan }}</span></a>
+  </nav>
+  <form method="get" class="filter-bar">
+    {% if statut_filtre %}<input type="hidden" name="statut" value="{{ statut_filtre }}">{% endif %}
+    {% if demandes_filtre %}<input type="hidden" name="demandes" value="1">{% endif %}
+    <div class="input-search-wrapper">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" name="q" value="{{ q }}" placeholder="Nom, raison sociale, e-mail…" class="input-search" data-autosubmit>
+    </div>
+    <select name="plan" class="input-select" onchange="this.form.submit()">
+      <option value="">Tous les plans</option>
+      {% for code, label in plans %}<option value="{{ code }}" {% if plan_filtre == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    {% if q or plan_filtre or statut_filtre or demandes_filtre %}<a href="{% url 'core:partenaires_list' %}" class="btn btn-secondary btn-sm">Réinitialiser</a>{% endif %}
+  </form>
+</div>
+
+<div class="table-wrapper anim-fade-up" style="overflow-x:auto;">
   {% if partenaires %}
-  <table>
-    <thead><tr><th>Partenaire</th><th>Contact</th><th>Plan</th><th>Cas d'usage</th><th>Statut</th><th>Candidature</th><th></th></tr></thead>
+  <table class="ap-table">
+    <thead><tr><th>Partenaire</th><th>Contact</th><th>Plan</th><th>Activité du mois</th><th>Statut</th><th>Candidature</th><th></th></tr></thead>
     <tbody>
       {% for p in partenaires %}
       <tr class="anim-fade-up" style="animation-delay:{{ forloop.counter0 }}0ms;">
         <td>
-          <div style="color:var(--text-primary);font-weight:500;">{{ p.nom_commercial }}</div>
-          <div style="color:var(--text-muted);font-size:0.75rem;">{{ p.raison_sociale }}</div>
+          <a href="{% url 'core:partenaire_detail' p.pk %}" class="ap-who ap-row-link">
+            <span class="ap-avatar {{ p.couleur_avatar }}">{{ p.nom_commercial|slice:":1"|upper }}</span>
+            <span><strong>{{ p.nom_commercial }}</strong><small title="{{ p.description_cas_usage }}">{{ p.raison_sociale|default:p.description_cas_usage }}</small></span>
+          </a>
         </td>
         <td>
-          <div>{{ p.contact_nom }}</div>
+          <div style="color:var(--text-primary);">{{ p.contact_nom }}</div>
           <div style="color:var(--text-muted);font-size:0.75rem;">{{ p.contact_email }}</div>
         </td>
-        <td><span class="badge badge-gray">{{ p.plan_config.label }}</span></td>
-        <td style="max-width:280px;color:var(--text-muted);font-size:0.8rem;">{{ p.description_cas_usage|truncatechars:120 }}</td>
         <td>
-          {% if p.statut == 'approuve' %}<span class="badge badge-green">Approuvé</span>
-          {% elif p.statut == 'rejete' %}<span class="badge badge-red">Rejeté</span>
-          {% elif p.statut == 'suspendu' %}<span class="badge badge-amber">Suspendu</span>
-          {% elif p.statut == 'en_verification' %}<span class="badge badge-blue">En vérification</span>
-          {% else %}<span class="badge badge-gray">En attente</span>{% endif %}
+          <span class="ap-plan {{ p.plan }}">{{ p.plan_config.label }}</span>
+          {% if p.demande_plan_en_attente %}<div class="ap-plan-ask" title="Plan demandé par le partenaire"><svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>{{ p.plan_souhaite_config.label }} demandé</div>{% endif %}
         </td>
-        <td style="color:var(--text-muted);font-size:0.8rem;">{{ p.created_at|date:"d/m/Y H:i" }}</td>
-        <td><a href="{% url 'core:partenaire_detail' p.pk %}" class="btn btn-secondary btn-sm">Examiner</a></td>
+        <td>
+          {% if p.statut == 'approuve' %}
+          <div class="ap-usage">
+            <div class="t"><span><b>{{ p.requetes_mois|default:0 }}</b> req.</span><span>{{ p.nb_cles_actives }} clé{{ p.nb_cles_actives|pluralize }}</span></div>
+            {% if p.plan_config.quota_requetes_mois %}{% widthratio p.requetes_mois|default:0 p.plan_config.quota_requetes_mois 100 as pct %}
+            <div class="ap-bar {% if pct|add:0 >= 90 %}crit{% elif pct|add:0 >= 70 %}warn{% endif %}" title="{{ pct }} % du quota mensuel"><i style="width:{% if pct|add:0 > 100 %}100{% else %}{{ pct }}{% endif %}%"></i></div>
+            {% else %}<div style="font-size:.7rem;color:var(--text-muted);margin-top:4px;">quota illimité</div>{% endif %}
+          </div>
+          {% else %}<span style="color:var(--text-muted);font-size:.8rem;">—</span>{% endif %}
+        </td>
+        <td><span class="ap-status {{ p.statut }}">{{ p.get_statut_display }}</span></td>
+        <td style="color:var(--text-muted);font-size:0.8rem;white-space:nowrap;">{{ p.created_at|date:"d/m/Y" }}<div style="font-size:0.7rem;">il y a {{ p.created_at|timesince }}</div></td>
+        <td style="text-align:right;"><a href="{% url 'core:partenaire_detail' p.pk %}" class="btn {% if p.statut == 'en_attente' or p.statut == 'en_verification' or p.demande_plan_en_attente %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">{% if p.statut == 'en_attente' or p.statut == 'en_verification' %}Examiner{% elif p.demande_plan_en_attente %}Traiter{% else %}Ouvrir{% endif %} →</a></td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
   {% else %}
-  <div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="6" width="18" height="12" rx="2"/></svg><p>Aucune candidature partenaire pour ce filtre</p></div>
+  <div class="ap-empty"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><p>Aucun partenaire pour ce filtre.</p>{% if q or plan_filtre or statut_filtre or demandes_filtre %}<a href="{% url 'core:partenaires_list' %}" class="btn btn-secondary btn-sm">Voir tous les partenaires</a>{% endif %}</div>
   {% endif %}
 </div>
 {% endblock %}
+{% block extra_scripts %}<script src="{% static 'js/admin_partenaires.js' %}"></script>{% endblock %}

@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+{% block title %}Remboursements — Menu Admin{% endblock %}
+{% block topbar_title %}Remboursements clients{% endblock %}
+{% block extra_css %}{% include 'admin_panel/paiements/_css.html' %}{% include 'admin_panel/remboursements/_css.html' %}{% endblock %}
+
+{% block content %}
+<div class="page-header anim-fade-up">
+  <div><h1 class="page-title">Remboursements clients</h1>
+  <p class="page-subtitle">Rembourser un client après un litige ou un différend — total ou partiel, imputé au restaurant ou à la plateforme</p></div>
+</div>
+
+<div class="rb-stats anim-fade-up">
+  <div class="glass-card rb-stat"><span>Remboursé (30 j)</span><b>{{ stats.rembourse_30j|default:0|floatformat:0 }} F</b><small>{{ stats.nb_30j }} remboursement{{ stats.nb_30j|pluralize }}</small></div>
+  <div class="glass-card rb-stat"><span>À la charge des restaurants (30 j)</span><b>{{ stats.part_restaurants|default:0|floatformat:0 }} F</b><small>déduit de leur solde</small></div>
+  <a class="glass-card rb-stat {% if stats.en_cours %}rb-attn{% endif %}" href="?statut=en_cours"><span>En cours</span><b>{{ stats.en_cours }}</b><small>confirmation de l'agrégateur attendue</small></a>
+  <a class="glass-card rb-stat {% if stats.a_traiter %}rb-alerte{% endif %}" href="?statut=echoue"><span>À traiter</span><b>{{ stats.a_traiter }}</b><small>échoués ou à verser à la main</small></a>
+</div>
+
+{# ─── Recherche du paiement à rembourser ─── #}
+<div class="glass-card anim-fade-up" style="padding:20px;margin-top:18px;">
+  <div style="font-weight:800;color:var(--text-primary);">＋ Nouveau remboursement</div>
+  <p class="py-aide" style="margin:4px 0 12px;">Retrouvez le paiement du client : référence (EEUEZ-…, EEUEZG-…, RESA-…), n° de commande, e-mail ou téléphone du client.</p>
+  <form method="get" class="rb-recherche">
+    <input type="search" name="q" value="{{ q }}" placeholder="Ex. EEUEZG-12-AB34CD56, 1287, client@mail.com, 690…" autofocus>
+    <button class="btn btn-primary">Rechercher</button>
+  </form>
+  {% if resultats is not None %}
+  <div class="rb-resultats">
+    {% for s in resultats %}
+    <div class="rb-paiement">
+      <div class="rb-paiement-corps">
+        <div><code>{{ s.reference }}</code> <span class="py-pill py-info">{% if s.objet == 'groupe' %}Panier multi-restaurants{% elif s.objet == 'reservation' %}Réservation{% else %}Commande{% endif %}</span></div>
+        <div class="rb-meta">{{ s.client.get_full_name|default:s.client.email|default:"Client supprimé" }} · {{ s.date|date:"d/m/Y H:i" }} · via <b>{{ s.agregateur }}</b>{% if s.operateur %} · {{ s.operateur }}{% endif %}</div>
+        <div class="rb-meta">{% for r, c in s.restaurants %}{{ r.nom }}{% if c %} (#{{ c }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+      </div>
+      <div class="rb-montants">
+        <div><small>Payé</small><b>{{ s.montant_paye }} {{ s.devise }}</b></div>
+        {% if s.deja_rembourse %}<div><small>Déjà remboursé</small><b style="color:#F5A623;">{{ s.deja_rembourse }}</b></div>{% endif %}
+        <div><small>Remboursable</small><b style="color:#38A169;">{{ s.restant }}</b></div>
+      </div>
+      {% if s.restant %}<a href="{% url 'core:remboursement_nouveau' %}?ref={{ s.reference|urlencode }}" class="btn btn-primary btn-sm">Rembourser</a>
+      {% else %}<span class="py-pill py-off">Entièrement remboursé</span>{% endif %}
+    </div>
+    {% empty %}
+    <div class="py-aide" style="padding:14px 0;">Aucun paiement encaissé ne correspond à « {{ q }} ».</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+{# ─── Historique ─── #}
+<div class="py-section">Historique <small>{{ page_obj.paginator.count }} remboursement{{ page_obj.paginator.count|pluralize }}</small></div>
+<nav class="py-onglets">
+  <a href="?" class="{% if not statut %}actif{% endif %}">Tous</a>
+  {% for c, l in statuts %}<a href="?statut={{ c }}" class="{% if statut == c %}actif{% endif %}">{{ l }}</a>{% endfor %}
+</nav>
+<div class="glass-card" style="padding:0;overflow-x:auto;">
+  <table class="data-table">
+    <thead><tr><th>Date</th><th>Remboursement</th><th>Client</th><th>Montant</th><th>Imputation</th><th>Via</th><th>Statut</th><th></th></tr></thead>
+    <tbody>
+    {% for r in page_obj %}
+      <tr>
+        <td style="white-space:nowrap;font-size:.8rem;">{{ r.created_at|date:"d/m/Y H:i" }}</td>
+        <td><code>{{ r.reference }}</code><div class="rb-meta">sur {{ r.reference_paiement }}</div></td>
+        <td>{{ r.client.get_full_name|default:r.client.email|default:"—" }}</td>
+        <td style="white-space:nowrap;"><b>{{ r.montant|floatformat:0 }} {{ r.devise }}</b><div class="rb-meta">sur {{ r.montant_paye|floatformat:0 }}</div></td>
+        <td>{% if r.imputation == 'plateforme' %}Plateforme{% elif r.imputation == 'restaurant' %}{{ r.restaurant.nom|default:"Restaurant" }}{% else %}Partagé · {{ r.part_restaurant|floatformat:0 }} F resto{% endif %}</td>
+        <td>{{ r.agregateur|default:"—" }}<div class="rb-meta">{{ r.get_mode_display }}</div></td>
+        <td>{% include 'admin_panel/remboursements/_statut.html' %}</td>
+        <td><a href="{% url 'core:remboursement_detail' r.pk %}" class="btn btn-secondary btn-sm">Détails</a></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-muted);">Aucun remboursement{% if statut %} dans cet état{% endif %}.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if page_obj.has_other_pages %}
+<div class="pagination">
+  {% if page_obj.has_previous %}<a class="page-link" href="?page={{ page_obj.previous_page_number }}&statut={{ statut }}">‹</a>{% endif %}
+  <span class="page-link" style="pointer-events:none;">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a class="page-link" href="?page={{ page_obj.next_page_number }}&statut={{ statut }}">›</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

@@ -84,6 +84,35 @@ def get_payout_provider():
     return ManualPayoutProvider()
 
 
+MESSAGES_VERSEMENT = {
+    'en_cours': 'Versement envoyé via {nom} — confirmation automatique à venir.',
+    'incertain': ("Réponse de {nom} non reçue : vérification automatique en cours. "
+                  "Ne relancez pas avant le résultat (risque de double versement)."),
+}
+
+
+def verser_par_agregateur(*, objet, reference, montant, pays_code, ville, mode, telephone, beneficiaire, motif):
+    """Versement via les routes « retrait » de l'admin. Renvoie (PayoutResult,
+    code agrégateur) ou (None, None) si aucune route : ancien fonctionnement."""
+    from .paiements import routeur, versements
+    from .paiements.base import ECHEC, VERSE
+    from .paiements.registre import adaptateur
+    operateur = routeur.OPERATEUR_PAR_MODE.get(mode, mode)
+    resultat, code = versements.verser(
+        objet=objet, reference=reference, montant=montant, pays_code=pays_code, ville=ville,
+        operateur=operateur, telephone=telephone, beneficiaire=beneficiaire, motif=motif,
+    )
+    if resultat is None:
+        return None, None
+    nom = adaptateur(code).nom if code else 'l’agrégateur'
+    ref = resultat.provider_reference or reference
+    if resultat.statut == VERSE:
+        return PayoutResult(True, 'paye', ref, f'Versé via {nom}.'), code
+    if resultat.statut == ECHEC:
+        return PayoutResult(False, 'echec', ref, resultat.erreur or 'Versement refusé.'), code
+    return PayoutResult(True, 'en_attente', ref, MESSAGES_VERSEMENT[resultat.statut].format(nom=nom)), code
+
+
 def executer_retrait(retrait):
     """Déclenche le versement d'une demande de retrait et met à jour son statut.
 
@@ -101,17 +130,25 @@ def executer_retrait(retrait):
             message="Restaurant non vérifié — validez son identité avant tout versement.",
         )
 
-    provider = get_payout_provider()
-    operator = OPERATEUR_CAMERPAY.get(retrait.mode_paiement, '')
-    reference = retrait.payout_reference or f'PAYOUT-{retrait.pk}'
-
-    result = provider.send(
-        phone=retrait.numero_compte,
-        amount=int(retrait.montant),
-        operator=operator,
-        reference=reference,
-        reason=f'Retrait restaurant #{retrait.restaurant_id}',
+    from .paiements.routeur import lieu_du_restaurant
+    pays_code, ville = lieu_du_restaurant(retrait.restaurant)
+    reference = f'PAYOUT-{retrait.pk}'
+    result, code = verser_par_agregateur(
+        objet='retrait_restaurant', reference=reference, montant=int(retrait.montant),
+        pays_code=pays_code, ville=ville, mode=retrait.mode_paiement, telephone=retrait.numero_compte,
+        beneficiaire=retrait.restaurant.nom, motif=f'Retrait MENU #{retrait.pk}',
     )
+    if result is None:
+        # Aucune route de retrait configurée : décaissement historique (manuel / CamerPay)
+        provider = get_payout_provider()
+        result = provider.send(
+            phone=retrait.numero_compte,
+            amount=int(retrait.montant),
+            operator=OPERATEUR_CAMERPAY.get(retrait.mode_paiement, ''),
+            reference=retrait.payout_reference or reference,
+            reason=f'Retrait restaurant #{retrait.restaurant_id}',
+        )
+    retrait.agregateur = code or ''
 
     retrait.payout_reference = result.reference or reference
     retrait.payout_message = (result.message or '')[:250]
@@ -122,5 +159,5 @@ def executer_retrait(retrait):
         # Versement en cours (auto) OU à faire à la main (manuel) → « approuvé »
         retrait.statut = 'approuve'
     # 'echec' → on laisse le statut inchangé pour permettre une nouvelle tentative
-    retrait.save(update_fields=['statut', 'processed_at', 'payout_reference', 'payout_message'])
+    retrait.save(update_fields=['statut', 'processed_at', 'payout_reference', 'payout_message', 'agregateur'])
     return result

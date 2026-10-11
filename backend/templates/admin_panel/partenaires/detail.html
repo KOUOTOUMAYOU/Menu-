@@ -1,166 +1,331 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}{{ partenaire.nom_commercial }} — Partenaires API{% endblock %}
 {% block topbar_title %}Partenaire API{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/admin_partenaires.css' %}">{% endblock %}
 
 {% block content %}
-<div class="page-header anim-fade-up">
-  <div>
-    <h1 class="page-title">{{ partenaire.nom_commercial }}</h1>
-    <p class="page-subtitle">
-      {% if partenaire.statut == 'approuve' %}<span class="badge badge-green">Approuvé</span>
-      {% elif partenaire.statut == 'rejete' %}<span class="badge badge-red">Rejeté</span>
-      {% elif partenaire.statut == 'suspendu' %}<span class="badge badge-amber">Suspendu</span>
-      {% elif partenaire.statut == 'en_verification' %}<span class="badge badge-blue">En vérification</span>
-      {% else %}<span class="badge badge-gray">En attente</span>{% endif %}
-      — candidature du {{ partenaire.created_at|date:"d/m/Y H:i" }}
-    </p>
+<div style="margin-bottom:14px;" class="anim-fade-in">
+  <a href="{% url 'core:partenaires_list' %}" style="color:var(--text-secondary);font-size:.84rem;text-decoration:none;">← Tous les partenaires</a>
+</div>
+
+<!-- ─── En-tête profil ─── -->
+<section class="ap-hero ap-profile anim-fade-up">
+  <span class="ap-avatar lg {{ partenaire.couleur_avatar }}">{{ partenaire.nom_commercial|slice:":1"|upper }}</span>
+  <div style="position:relative;z-index:1;flex:1;min-width:240px;">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <h1>{{ partenaire.nom_commercial }}</h1>
+      <span class="ap-status {{ partenaire.statut }}">{{ partenaire.get_statut_display }}</span>
+      <span class="ap-plan {{ partenaire.plan }}">{{ plan_config.label }}</span>
+      {% if partenaire.demande_plan_en_attente %}<span class="ap-plan-ask" style="margin:0;"><svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>{{ partenaire.plan_souhaite_config.label }} demandé</span>{% endif %}
+    </div>
+    <p>{{ partenaire.raison_sociale|default:"Raison sociale non renseignée" }} · {{ partenaire.pays }}{% if partenaire.secteur %} · {{ partenaire.secteur }}{% endif %}</p>
+    <div class="meta">
+      <a href="mailto:{{ partenaire.contact_email }}"><svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>{{ partenaire.contact_email }}</a>
+      {% if partenaire.contact_telephone %}<span class="ap-sep"></span><a href="tel:{{ partenaire.contact_telephone }}"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>{{ partenaire.contact_telephone }}</a>{% endif %}
+      {% if partenaire.site_web %}<span class="ap-sep"></span><a href="{{ partenaire.site_web }}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>Site web</a>{% endif %}
+      <span class="ap-sep"></span><span>Candidature il y a {{ partenaire.created_at|timesince }}</span>
+    </div>
   </div>
-  <a href="{% url 'core:partenaires_list' %}" class="btn btn-secondary" style="margin-left:auto;">← Toutes les candidatures</a>
-</div>
-
-<div class="table-wrapper" style="padding:20px;margin-bottom:20px;">
-  <h3 style="margin-top:0;">Informations</h3>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;font-size:0.9rem;">
-    <div><strong>Raison sociale</strong><br>{{ partenaire.raison_sociale|default:"—" }}</div>
-    <div><strong>Pays</strong><br>{{ partenaire.pays }}</div>
-    <div><strong>N° RCCM</strong><br>{{ partenaire.numero_rccm|default:"—" }}</div>
-    <div><strong>NIU</strong><br>{{ partenaire.numero_contribuable|default:"—" }}</div>
-    <div><strong>Secteur</strong><br>{{ partenaire.secteur|default:"—" }}</div>
-    <div><strong>Contact</strong><br>{{ partenaire.contact_nom }} — {{ partenaire.contact_email }}<br>{{ partenaire.contact_telephone }}</div>
-    <div><strong>Adresse</strong><br>{{ partenaire.adresse|default:"—" }}</div>
-    <div><strong>Site web</strong><br>{% if partenaire.site_web %}<a href="{{ partenaire.site_web }}" target="_blank" rel="noopener">{{ partenaire.site_web }}</a>{% else %}—{% endif %}</div>
-    <div><strong>App</strong><br>{% if partenaire.app_url %}<a href="{{ partenaire.app_url }}" target="_blank" rel="noopener">{{ partenaire.app_url }}</a>{% else %}—{% endif %}</div>
-  </div>
-  <div style="margin-top:14px;"><strong>Cas d'usage déclaré</strong><p style="white-space:pre-line;color:var(--text-muted);">{{ partenaire.description_cas_usage }}</p></div>
-  {% if partenaire.motif_rejet %}<div style="margin-top:10px;color:var(--accent-red);"><strong>Motif de rejet :</strong> {{ partenaire.motif_rejet }}</div>{% endif %}
-  {% if partenaire.motif_suspension %}<div style="margin-top:10px;color:var(--accent-amber);"><strong>Motif de suspension :</strong> {{ partenaire.motif_suspension }}</div>{% endif %}
-</div>
-
-<div class="table-wrapper" style="padding:20px;margin-bottom:20px;">
-  <h3 style="margin-top:0;">Pièces KYB</h3>
-  {% if documents %}
-  <table>
-    <thead><tr><th>Type</th><th>Statut</th><th>Commentaire</th><th></th></tr></thead>
-    <tbody>
-      {% for d in documents %}
-      <tr>
-        <td>{{ d.get_type_document_display }}</td>
-        <td>
-          {% if d.statut == 'valide' %}<span class="badge badge-green">Validé</span>
-          {% elif d.statut == 'rejete' %}<span class="badge badge-red">Rejeté</span>
-          {% else %}<span class="badge badge-gray">Soumis</span>{% endif %}
-        </td>
-        <td style="color:var(--text-muted);font-size:0.8rem;">{{ d.commentaire|default:"—" }}</td>
-        <td style="display:flex;gap:6px;flex-wrap:wrap;">
-          <a href="{% url 'core:partenaire_document_telecharger' d.pk %}" class="btn btn-secondary btn-sm">Télécharger</a>
-          <form method="post" action="{% url 'core:partenaire_document_decider' d.pk %}" style="display:flex;gap:4px;">
-            {% csrf_token %}
-            <input type="text" name="commentaire" placeholder="Commentaire (optionnel)" style="font-size:0.75rem;width:140px;">
-            <button type="submit" name="action" value="valide" class="btn btn-secondary btn-sm">Valider</button>
-            <button type="submit" name="action" value="rejete" class="btn btn-danger btn-sm">Rejeter</button>
-          </form>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p style="color:var(--text-muted);">Aucune pièce jointe à cette candidature.</p>
+  {% if partenaire.statut == 'en_attente' or partenaire.statut == 'en_verification' %}
+  <div class="ap-hero-actions"><button type="button" class="btn btn-primary" onclick="document.querySelector('[data-pane=kyb]').click();document.getElementById('decision').scrollIntoView({behavior:'smooth'});">Examiner le dossier →</button></div>
   {% endif %}
-</div>
+</section>
 
-<div class="table-wrapper" style="padding:20px;margin-bottom:20px;">
-  <h3 style="margin-top:0;">Décision</h3>
-  <form method="post" action="{% url 'core:partenaire_decider' partenaire.pk %}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-    {% csrf_token %}
-    <input type="text" name="motif" placeholder="Motif (requis pour rejet/suspension)" style="flex:1;min-width:220px;">
-    <button type="submit" name="action" value="en_verification" class="btn btn-secondary btn-sm">Marquer « en vérification »</button>
-    <button type="submit" name="action" value="approuver" class="btn btn-primary btn-sm">Approuver</button>
-    <button type="submit" name="action" value="rejeter" class="btn btn-danger btn-sm">Rejeter</button>
-    {% if partenaire.statut == 'approuve' %}
-    <button type="submit" name="action" value="suspendre" class="btn btn-amber btn-sm">Suspendre</button>
-    {% endif %}
-  </form>
-</div>
-
-{% if partenaire.statut == 'approuve' %}
-<div class="table-wrapper" style="padding:20px;margin-bottom:20px;">
-  <h3 style="margin-top:0;">Plan tarifaire</h3>
-  <p>Plan actuel : <span class="badge badge-blue">{{ plan_config.label }}</span> —
-    {% if plan_config.prix_mensuel_fcfa is None %}sur devis{% elif plan_config.prix_mensuel_fcfa == 0 %}gratuit{% else %}{{ plan_config.prix_mensuel_fcfa }} F/mois{% endif %}{% if plan_config.commission_pourcentage %} + {{ plan_config.commission_pourcentage }}% par commande{% endif %},
-    {% if plan_config.quota_requetes_mois %}{{ plan_config.quota_requetes_mois }} requêtes/mois{% else %}quota illimité{% endif %},
-    {% if plan_config.ecriture_commandes %}écriture commandes{% else %}catalogue seul{% endif %},
-    {% if plan_config.environnement_live %}live autorisé{% else %}sandbox uniquement{% endif %},
-    {% if plan_config.webhooks %}webhooks inclus{% else %}sans webhooks{% endif %}.
-  </p>
-  {% if plan_config.commission_pourcentage %}
-  <p style="color:var(--text-muted);">Commission due ce mois-ci (relevé manuel) : <strong style="color:var(--text-primary);">{{ commission_ce_mois }} F</strong></p>
-  {% endif %}
-  <form method="post" action="{% url 'core:partenaire_plan_changer' partenaire.pk %}" style="display:flex;gap:8px;align-items:center;">
-    {% csrf_token %}
-    <select name="plan">
-      {% for code, label in plans %}
-      <option value="{{ code }}" {% if code == partenaire.plan %}selected{% endif %}>{{ label }}</option>
-      {% endfor %}
-    </select>
-    <button type="submit" class="btn btn-secondary btn-sm">Changer de plan</button>
-  </form>
-</div>
-
-<div class="table-wrapper" style="padding:20px;margin-bottom:20px;">
-  <h3 style="margin-top:0;">Identifiants API</h3>
-  {% if credentials %}
-  <table>
-    <thead><tr><th>Clé</th><th>Environnement</th><th>Statut</th><th>Usage ce mois</th><th>Dernière utilisation</th><th></th></tr></thead>
-    <tbody>
-      {% for c in credentials %}
-      <tr>
-        <td><code>{{ c.api_key }}</code></td>
-        <td>{{ c.get_environnement_display }}</td>
-        <td>{% if c.statut == 'active' %}<span class="badge badge-green">Active</span>{% else %}<span class="badge badge-gray">Révoquée</span>{% endif %}</td>
-        <td style="font-size:0.8rem;">
-          {{ c.requetes_mois_courant }}{% if plan_config.quota_requetes_mois %} / {{ plan_config.quota_requetes_mois }}{% else %} (illimité){% endif %}
-        </td>
-        <td style="color:var(--text-muted);font-size:0.8rem;">{{ c.derniere_utilisation|date:"d/m/Y H:i"|default:"jamais" }}</td>
-        <td>
-          {% if c.statut == 'active' %}
-          <form method="post" action="{% url 'core:partenaire_credential_revoquer' c.pk %}" onsubmit="return confirm('Révoquer cette clé ?');">{% csrf_token %}<button class="btn btn-danger btn-sm">Révoquer</button></form>
-          {% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% endif %}
-  <form method="post" action="{% url 'core:partenaire_credential_emettre' partenaire.pk %}" style="display:flex;gap:8px;align-items:center;margin-top:12px;">
-    {% csrf_token %}
-    <select name="environnement">
-      <option value="sandbox">Sandbox</option>
-      <option value="live">Live</option>
-    </select>
-    <button type="submit" class="btn btn-primary btn-sm">Émettre un nouvel identifiant</button>
-  </form>
-  <p style="color:var(--text-muted);font-size:0.75rem;margin-top:6px;">Le secret n'est affiché qu'une seule fois, juste après l'émission — notez-le immédiatement et relayez-le au partenaire hors-bande (jamais par ce panneau).</p>
-</div>
-
-<div class="table-wrapper" style="padding:20px;">
-  <h3 style="margin-top:0;">Webhook (notifications de statut de commande)</h3>
-  {% if webhook %}<p>URL actuelle : <code>{{ webhook.url }}</code> — {% if webhook.actif %}<span class="badge badge-green">Actif</span>{% else %}<span class="badge badge-gray">Inactif</span>{% endif %}</p>{% endif %}
-  <form method="post" action="{% url 'core:partenaire_webhook_configurer' partenaire.pk %}" style="display:flex;gap:8px;align-items:center;">
-    {% csrf_token %}
-    <input type="url" name="url" placeholder="https://partenaire.example/webhooks/eeuez" style="flex:1;min-width:260px;" value="{{ webhook.url|default:'' }}">
-    <button type="submit" class="btn btn-primary btn-sm">{% if webhook %}Remplacer{% else %}Configurer{% endif %}</button>
-  </form>
-  <p style="color:var(--text-muted);font-size:0.75rem;margin-top:6px;">Remplacer génère un NOUVEAU secret de signature, affiché une seule fois.</p>
-</div>
-
-<div class="table-wrapper" style="padding:20px;">
-  <h3 style="margin-top:0;">Portail self-service</h3>
-  <p style="color:var(--text-muted);">Le partenaire gère lui-même ses clés, son webhook et consulte ses commandes sur <code>/partenaires/portail/</code>, avec son e-mail de contact comme identifiant.</p>
-  <form method="post" action="{% url 'core:partenaire_mot_de_passe_generer' partenaire.pk %}" onsubmit="return confirm('Générer un nouveau mot de passe portail ? L\'ancien cessera de fonctionner.');">
-    {% csrf_token %}
-    <button type="submit" class="btn btn-secondary btn-sm">{% if partenaire.mot_de_passe_hash %}Régénérer{% else %}Activer{% endif %} le mot de passe portail</button>
-  </form>
+{% if secret_unique %}
+<div class="ap-banner orange" role="alert">
+  <span class="ic"><svg viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></span>
+  <div class="tx"><strong>{{ secret_unique.titre }}</strong>Affiché <b>une seule fois</b> : copiez-le maintenant. {{ secret_unique.avertissement }}</div>
+  {% for libelle, valeur in secret_unique.valeurs %}
+  <div class="ap-secret-row"><span class="k">{{ libelle }}</span><code>{{ valeur }}</code><button type="button" class="btn btn-secondary btn-sm" data-copy="{{ valeur }}">Copier</button></div>
+  {% endfor %}
 </div>
 {% endif %}
+
+{% if partenaire.demande_plan_en_attente and partenaire.statut == 'approuve' %}
+<div class="ap-banner amber">
+  <span class="ic"><svg viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span>
+  <div class="tx"><strong>Demande de changement de plan</strong>{{ plan_config.label }} → <b>{{ partenaire.plan_souhaite_config.label }}</b>{% if partenaire.plan_souhaite_le %}, demandé le {{ partenaire.plan_souhaite_le|date:"d/m/Y à H:i" }}{% endif %}.</div>
+  <div class="ap-actions">
+    <form method="post" action="{% url 'core:partenaire_plan_changer' partenaire.pk %}">{% csrf_token %}<input type="hidden" name="plan" value="{{ partenaire.plan_souhaite }}"><button class="btn btn-primary btn-sm">Appliquer {{ partenaire.plan_souhaite_config.label }}</button></form>
+    <form method="post" action="{% url 'core:partenaire_plan_changer' partenaire.pk %}" onsubmit="return confirm('Écarter cette demande ?');">{% csrf_token %}<input type="hidden" name="action" value="refuser_demande"><button class="btn btn-secondary btn-sm">Écarter</button></form>
+  </div>
+</div>
+{% endif %}
+
+<!-- ─── Parcours d'onboarding ─── -->
+<div class="glass-card ap-journey anim-fade-up" aria-label="Avancement : {{ etapes_faites }} étapes sur 6">
+  {% for e in etapes %}
+  <div class="ap-step {% if e.ko %}ko{% elif e.fait %}done{% endif %}{% if e.prochaine %} next{% endif %}">
+    <div class="dot">{% if e.ko %}<svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>{% elif e.fait %}<svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>{% else %}{{ forloop.counter }}{% endif %}</div>
+    <strong>{{ e.label }}</strong>
+    <small>{% if e.date %}{{ e.date|date:"d/m/Y" }}{% elif e.detail %}{{ e.detail }}{% elif e.fait %}fait{% else %}à venir{% endif %}</small>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- ─── Onglets ─── -->
+<div class="ap-tabs" role="tablist">
+  <button class="ap-tab" data-pane="apercu" role="tab"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Aperçu</button>
+  <button class="ap-tab" data-pane="kyb" role="tab"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Vérification KYB <span class="n">{{ documents|length }}</span>{% if partenaire.statut == 'en_attente' or partenaire.statut == 'en_verification' %}<span class="alert"></span>{% endif %}</button>
+  <button class="ap-tab" data-pane="acces" role="tab"><svg viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>Accès API <span class="n">{{ credentials|length }}</span></button>
+  <button class="ap-tab" data-pane="activite" role="tab"><svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>Activité</button>
+</div>
+
+<!-- ═══════════ APERÇU ═══════════ -->
+<div class="ap-pane" id="pane-apercu" role="tabpanel">
+  <div class="ap-grid">
+    <div>
+      <div class="glass-card ap-card">
+        <div class="ap-card-head"><h3><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/></svg>Entreprise</h3></div>
+        <dl class="ap-dl">
+          <div><dt>Raison sociale</dt><dd>{{ partenaire.raison_sociale|default:"—" }}</dd></div>
+          <div><dt>Pays</dt><dd>{{ partenaire.pays }}</dd></div>
+          <div><dt>N° RCCM</dt><dd>{{ partenaire.numero_rccm|default:"—" }}</dd></div>
+          <div><dt>NIU</dt><dd>{{ partenaire.numero_contribuable|default:"—" }}</dd></div>
+          <div><dt>Secteur</dt><dd>{{ partenaire.secteur|default:"—" }}</dd></div>
+          <div><dt>Adresse</dt><dd>{{ partenaire.adresse|default:"—" }}</dd></div>
+          <div><dt>Contact</dt><dd>{{ partenaire.contact_nom }}</dd></div>
+          <div><dt>Plan demandé</dt><dd>{% if partenaire.plan_souhaite_config %}<span class="ap-plan {{ partenaire.plan_souhaite }}">{{ partenaire.plan_souhaite_config.label }}</span>{% else %}—{% endif %}</dd></div>
+          <div><dt>Site web</dt><dd>{% if partenaire.site_web %}<a href="{{ partenaire.site_web }}" target="_blank" rel="noopener">{{ partenaire.site_web }}</a>{% else %}—{% endif %}</dd></div>
+          <div><dt>Application</dt><dd>{% if partenaire.app_url %}<a href="{{ partenaire.app_url }}" target="_blank" rel="noopener">{{ partenaire.app_url }}</a>{% else %}—{% endif %}</dd></div>
+        </dl>
+        <div class="ap-quote"><b style="display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted);margin-bottom:6px;">Cas d'usage déclaré</b>{{ partenaire.description_cas_usage }}</div>
+        {% if partenaire.motif_rejet %}<div class="ap-quote" style="border-color:var(--accent-red);"><b style="color:var(--accent-red);">Motif de rejet :</b> {{ partenaire.motif_rejet }}</div>{% endif %}
+        {% if partenaire.motif_suspension %}<div class="ap-quote" style="border-color:var(--accent-amber);"><b style="color:var(--accent-amber);">Motif de suspension :</b> {{ partenaire.motif_suspension }}</div>{% endif %}
+      </div>
+    </div>
+    <div>
+      {% if partenaire.statut == 'approuve' %}
+      <div class="glass-card ap-card">
+        <div class="ap-card-head"><h3><svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>Ce mois-ci</h3></div>
+        <div class="ap-gauge">
+          <div class="ap-gauge-wrap">
+            <svg viewBox="0 0 120 120"><defs><linearGradient id="apGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#E8591C"/><stop offset="100%" stop-color="#F5A623"/></linearGradient></defs>
+              <circle class="track" cx="60" cy="60" r="50" fill="none" stroke-width="11"/>
+              <circle class="val" cx="60" cy="60" r="50" fill="none" stroke-width="11" data-gauge="{% if quota %}{{ pourcentage_quota }}{% else %}100{% endif %}"/></svg>
+            <div class="c"><b>{% if quota %}{{ pourcentage_quota }}%{% else %}∞{% endif %}</b><small>du quota</small></div>
+          </div>
+          <div class="ap-stats">
+            <div class="ap-stat"><span>Requêtes</span><b>{{ requetes_mois }}{% if quota %} / {{ quota }}{% endif %}</b></div>
+            <div class="ap-stat"><span>Commandes</span><b>{{ nb_commandes_mois }}</b></div>
+            <div class="ap-stat"><span>Volume</span><b>{{ ca_ce_mois|floatformat:"0g" }} F</b></div>
+            <div class="ap-stat"><span>{% if plan_config.commission_pourcentage %}Commission ({{ plan_config.commission_pourcentage }} %){% else %}Abonnement{% endif %}</span><b>{% if plan_config.commission_pourcentage %}{{ commission_ce_mois }} F{% elif plan_config.prix_mensuel_fcfa is None %}Sur devis{% else %}{{ plan_config.prix_mensuel_fcfa|floatformat:"0g" }} F{% endif %}</b></div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+      <div class="glass-card ap-card">
+        <div class="ap-card-head"><h3><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Droits du plan {{ plan_config.label }}</h3></div>
+        <div class="ap-stats">
+          <div class="ap-stat"><span>Quota mensuel</span><b>{% if plan_config.quota_requetes_mois %}{{ plan_config.quota_requetes_mois|floatformat:"0g" }} req.{% else %}Illimité{% endif %}</b></div>
+          <div class="ap-stat"><span>Création de commandes</span><b>{% if plan_config.ecriture_commandes %}✅{% else %}—{% endif %}</b></div>
+          <div class="ap-stat"><span>Environnement live</span><b>{% if plan_config.environnement_live %}✅{% else %}—{% endif %}</b></div>
+          <div class="ap-stat"><span>Webhooks</span><b>{% if plan_config.webhooks %}✅{% else %}—{% endif %}</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ KYB & DÉCISION ═══════════ -->
+<div class="ap-pane" id="pane-kyb" role="tabpanel">
+  <div class="ap-grid">
+    <div class="glass-card ap-card">
+      <div class="ap-card-head"><h3><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Pièces justificatives</h3><span style="font-size:.78rem;color:var(--text-muted);">PDF/JPG/PNG · stockage privé</span></div>
+      {% if documents %}
+      <div class="ap-docs">
+        {% for d in documents %}
+        <div class="ap-doc {{ d.statut }}">
+          <span class="ic"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
+          <div class="info"><strong>{{ d.get_type_document_display }}</strong>
+            <small>Déposé le {{ d.uploaded_at|date:"d/m/Y" }} · {% if d.statut == 'valide' %}<span style="color:var(--accent-green);">validé</span>{% elif d.statut == 'rejete' %}<span style="color:var(--accent-red);">rejeté</span>{% else %}à vérifier{% endif %}{% if d.commentaire %} · « {{ d.commentaire }} »{% endif %}</small></div>
+          <a href="{% url 'core:partenaire_document_telecharger' d.pk %}" class="btn btn-secondary btn-sm">Ouvrir</a>
+          <form method="post" action="{% url 'core:partenaire_document_decider' d.pk %}">
+            {% csrf_token %}
+            <input type="text" name="commentaire" placeholder="Commentaire" class="input-field" style="font-size:0.75rem;width:130px;padding:6px 8px;">
+            <button type="submit" name="action" value="valide" class="btn btn-secondary btn-sm" title="Valider">✓</button>
+            <button type="submit" name="action" value="rejete" class="btn btn-danger btn-sm" title="Rejeter">✕</button>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="ap-empty"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><p>Aucune pièce jointe.<br>Demandez-les au contact avant d'approuver.</p><a class="btn btn-secondary btn-sm" href="mailto:{{ partenaire.contact_email }}?subject=Menu%20%E2%80%94%20pi%C3%A8ces%20KYB">Écrire au contact</a></div>
+      {% endif %}
+    </div>
+
+    <div class="glass-card ap-card" id="decision">
+      <div class="ap-card-head"><h3><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Décision</h3><span class="ap-status {{ partenaire.statut }}">{{ partenaire.get_statut_display }}</span></div>
+      <form method="post" action="{% url 'core:partenaire_decider' partenaire.pk %}">
+        {% csrf_token %}
+        {% if partenaire.statut != 'approuve' %}
+        <div style="font-size:.8rem;color:var(--text-secondary);margin-bottom:8px;">Plan accordé à l'approbation{% if partenaire.plan_souhaite_config %} — demandé : <b>{{ partenaire.plan_souhaite_config.label }}</b>{% endif %}</div>
+        <div class="ap-plans">
+          {% for code, cfg in plans_config.items %}
+          <label class="ap-plan-card"><input type="radio" name="plan" value="{{ code }}" {% if partenaire.plan_souhaite %}{% if code == partenaire.plan_souhaite %}checked{% endif %}{% elif code == partenaire.plan %}checked{% endif %}>
+            <span class="box"><span class="nm">{{ cfg.label }}{% if code == partenaire.plan_souhaite %}<span class="tag ask">demandé</span>{% endif %}</span>
+              <span class="pr" style="display:block;">{% if cfg.prix_mensuel_fcfa is None %}Devis{% elif cfg.prix_mensuel_fcfa == 0 %}0 F{% else %}{{ cfg.prix_mensuel_fcfa|floatformat:"0g" }} F<small>/mois</small>{% endif %}</span>
+              {% if cfg.commission_pourcentage %}<small style="color:var(--accent-orange);font-size:.7rem;font-weight:600;">+ {{ cfg.commission_pourcentage }} % / commande</small>{% endif %}</span></label>
+          {% endfor %}
+        </div>
+        {% endif %}
+        <div class="form-group" style="margin-bottom:12px;"><input type="text" name="motif" placeholder="Motif (requis pour rejet ou suspension — envoyé au partenaire)" class="input-field" style="width:100%;"></div>
+        <div class="ap-actions">
+          {% if partenaire.statut == 'en_attente' %}<button type="submit" name="action" value="en_verification" class="btn btn-secondary btn-sm">Passer en vérification</button>{% endif %}
+          {% if partenaire.statut != 'approuve' %}<button type="submit" name="action" value="approuver" class="btn btn-primary btn-sm">✓ Approuver</button>{% endif %}
+          {% if partenaire.statut != 'rejete' and partenaire.statut != 'approuve' %}<button type="submit" name="action" value="rejeter" class="btn btn-danger btn-sm" onclick="return confirm('Rejeter cette candidature ?');">Rejeter</button>{% endif %}
+        </div>
+        <p class="ap-hint">Le partenaire est notifié par e-mail de chaque décision. {% if partenaire.decide_le %}Dernière décision le {{ partenaire.decide_le|date:"d/m/Y H:i" }}{% if partenaire.decide_par %} par {{ partenaire.decide_par }}{% endif %}.{% endif %}</p>
+
+        {% if partenaire.statut == 'approuve' %}
+        <div class="glass-card ap-danger" style="padding:16px;margin-top:18px;background:var(--accent-red-dim);">
+          <strong style="font-size:.88rem;color:var(--accent-red);">Zone sensible</strong>
+          <p style="font-size:.8rem;color:var(--text-secondary);margin:4px 0 10px;">Suspendre coupe immédiatement l'accès : toutes les clés actives sont révoquées. Saisissez un motif ci-dessus.</p>
+          <div class="ap-actions">
+            <button type="submit" name="action" value="suspendre" class="btn btn-amber btn-sm" onclick="return confirm('Suspendre ce partenaire ? Toutes ses clés seront révoquées.');">Suspendre</button>
+            <button type="submit" name="action" value="rejeter" class="btn btn-danger btn-sm" onclick="return confirm('Rejeter définitivement ce partenaire ?');">Rejeter</button>
+          </div>
+        </div>
+        {% endif %}
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ ACCÈS API ═══════════ -->
+<div class="ap-pane" id="pane-acces" role="tabpanel">
+  {% if partenaire.statut == 'approuve' %}
+  <div class="ap-grid">
+    <div>
+      <div class="glass-card ap-card">
+        <div class="ap-card-head"><h3><svg viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>Identifiants API</h3>
+          <form method="post" action="{% url 'core:partenaire_credential_emettre' partenaire.pk %}" class="ap-actions">
+            {% csrf_token %}
+            <select name="environnement" class="input-select" style="padding:6px 10px;">
+              <option value="sandbox">Sandbox</option>
+              {% if plan_config.environnement_live %}<option value="live">Live</option>{% endif %}
+            </select>
+            <button type="submit" class="btn btn-primary btn-sm">+ Émettre</button>
+          </form>
+        </div>
+        {% if cles %}
+        <div class="ap-keys">
+          {% for cle in cles %}{% with c=cle.obj %}
+          <div class="ap-keycard {% if c.statut != 'active' %}off{% endif %}">
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="ap-env {{ c.environnement }}">{{ c.environnement }}</span>
+                <span class="ap-key">{{ c.api_key }}<button type="button" class="ap-copy" data-copy="{{ c.api_key }}" title="Copier"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></span>
+              </div>
+              {% if c.statut == 'active' and quota %}<div class="ap-bar {% if cle.pourcentage >= 90 %}crit{% elif cle.pourcentage >= 70 %}warn{% endif %}" style="max-width:320px;"><i style="width:{{ cle.pourcentage }}%"></i></div>{% endif %}
+              <div class="sub"><span>{{ cle.usage }} req. ce mois</span><span>émise le {{ c.created_at|date:"d/m/Y" }}</span><span>{% if c.derniere_utilisation %}dernier appel il y a {{ c.derniere_utilisation|timesince }}{% else %}jamais utilisée{% endif %}</span>{% if c.statut != 'active' %}<span style="color:var(--accent-red);">révoquée{% if c.revoked_at %} le {{ c.revoked_at|date:"d/m/Y" }}{% endif %}</span>{% endif %}</div>
+            </div>
+            {% if c.statut == 'active' %}<form method="post" action="{% url 'core:partenaire_credential_revoquer' c.pk %}" onsubmit="return confirm('Révoquer {{ c.api_key }} ? Le partenaire perd l\'accès immédiatement.');">{% csrf_token %}<button class="btn btn-danger btn-sm">Révoquer</button></form>{% endif %}
+          </div>
+          {% endwith %}{% endfor %}
+        </div>
+        {% else %}
+        <div class="ap-empty"><svg viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg><p>Aucun identifiant émis.<br>Le partenaire peut aussi les émettre depuis son portail.</p></div>
+        {% endif %}
+        <p class="ap-hint">Le secret n'est affiché qu'une fois et envoyé par e-mail au contact.</p>
+      </div>
+
+      <div class="glass-card ap-card">
+        <div class="ap-card-head"><h3><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Changer de plan</h3><span class="ap-plan {{ partenaire.plan }}">Actuel : {{ plan_config.label }}</span></div>
+        <form method="post" action="{% url 'core:partenaire_plan_changer' partenaire.pk %}" onsubmit="return confirm('Changer le plan de ce partenaire ? Les droits changent immédiatement.');">
+          {% csrf_token %}
+          <div class="ap-plans">
+            {% for code, cfg in plans_config.items %}
+            <label class="ap-plan-card"><input type="radio" name="plan" value="{{ code }}" {% if code == partenaire.plan %}checked{% endif %}>
+              <span class="box">
+                <span class="nm">{{ cfg.label }}{% if code == partenaire.plan %}<span class="tag cur">actuel</span>{% elif partenaire.demande_plan_en_attente and code == partenaire.plan_souhaite %}<span class="tag ask">demandé</span>{% endif %}</span>
+                <span class="pr" style="display:block;">{% if cfg.prix_mensuel_fcfa is None %}Devis{% elif cfg.prix_mensuel_fcfa == 0 %}0 F{% else %}{{ cfg.prix_mensuel_fcfa|floatformat:"0g" }} F<small>/mois</small>{% endif %}</span>
+                <ul>
+                  <li>{% if cfg.quota_requetes_mois %}{{ cfg.quota_requetes_mois|floatformat:"0g" }} req./mois{% else %}Illimité{% endif %}</li>
+                  <li {% if not cfg.ecriture_commandes %}class="no"{% endif %}>Commandes</li>
+                  <li {% if not cfg.environnement_live %}class="no"{% endif %}>Live</li>
+                  <li {% if not cfg.webhooks %}class="no"{% endif %}>Webhooks</li>
+                </ul>
+              </span>
+            </label>
+            {% endfor %}
+          </div>
+          <button type="submit" class="btn btn-secondary btn-sm">Appliquer le plan sélectionné</button>
+        </form>
+      </div>
+    </div>
+
+    <div>
+      <div class="glass-card ap-card">
+        <div class="ap-card-head"><h3><svg viewBox="0 0 24 24"><path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2"/><path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06"/><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8"/></svg>Webhook</h3>{% if webhook %}{% if webhook.actif %}<span class="ap-status approuve">Actif</span>{% else %}<span class="ap-status en_attente">Inactif</span>{% endif %}{% endif %}</div>
+        {% if plan_config.webhooks %}
+        <form method="post" action="{% url 'core:partenaire_webhook_configurer' partenaire.pk %}">
+          {% csrf_token %}
+          <input type="url" name="url" placeholder="https://partenaire.example/webhooks/menu" class="input-field" style="width:100%;margin-bottom:10px;" value="{{ webhook.url|default:'' }}" required>
+          <button type="submit" class="btn btn-secondary btn-sm">{% if webhook %}Remplacer (nouveau secret){% else %}Configurer{% endif %}</button>
+        </form>
+        {% else %}
+        <p style="color:var(--text-muted);font-size:.86rem;margin:0;">Non inclus dans le plan {{ plan_config.label }} (Business et Scale uniquement).</p>
+        {% endif %}
+      </div>
+
+      <div class="glass-card ap-card">
+        <div class="ap-card-head"><h3><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Portail self-service</h3>{% if partenaire.mot_de_passe_hash %}<span class="ap-status approuve">Activé</span>{% else %}<span class="ap-status en_attente">Non activé</span>{% endif %}</div>
+        <div class="ap-stats" style="margin-bottom:14px;">
+          <div class="ap-stat"><span>Identifiant</span><b style="font-size:.8rem;">{{ partenaire.contact_email }}</b></div>
+          <div class="ap-stat"><span>Adresse</span><b style="font-size:.8rem;">/partenaires/portail/</b></div>
+        </div>
+        <form method="post" action="{% url 'core:partenaire_mot_de_passe_generer' partenaire.pk %}" onsubmit="return confirm('Générer un nouveau mot de passe portail ? L\'ancien cessera de fonctionner.');">
+          {% csrf_token %}
+          <button type="submit" class="btn {% if partenaire.mot_de_passe_hash %}btn-secondary{% else %}btn-primary{% endif %} btn-sm">{% if partenaire.mot_de_passe_hash %}Régénérer le mot de passe{% else %}Activer l'accès portail{% endif %}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="glass-card ap-card"><div class="ap-empty"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><p>Les clés, le plan, le webhook et le portail se gèrent ici<br>une fois le partenaire <strong>approuvé</strong>.</p><button type="button" class="btn btn-primary btn-sm" onclick="document.querySelector('[data-pane=kyb]').click();">Aller à la décision</button></div></div>
+  {% endif %}
+</div>
+
+<!-- ═══════════ ACTIVITÉ ═══════════ -->
+<div class="ap-pane" id="pane-activite" role="tabpanel">
+  <div class="ap-grid">
+    <div class="glass-card ap-card">
+      <div class="ap-card-head"><h3><svg viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>Dernières commandes</h3><span style="font-size:.78rem;color:var(--text-muted);">{{ nb_commandes_total }} au total</span></div>
+      {% if dernieres_commandes %}
+      <div style="overflow-x:auto;"><table class="ap-table">
+        <thead><tr><th>Référence</th><th>Restaurant</th><th>Statut</th><th style="text-align:right;">Montant</th></tr></thead>
+        <tbody>
+        {% for c in dernieres_commandes %}
+          <tr><td><span class="ap-key" style="padding:3px 8px;">{{ c.reference_externe }}</span><div style="color:var(--text-muted);font-size:0.7rem;margin-top:4px;">#{{ c.id }} · {{ c.created_at|date:"d/m H:i" }}</div></td>
+            <td style="color:var(--text-primary);">{{ c.restaurant.nom|default:"—" }}<div style="color:var(--text-muted);font-size:.72rem;">{% if c.emporter %}À emporter{% else %}Livraison{% endif %}</div></td>
+            <td>{% if c.statut == 'livree' or c.statut == 'recuperee' %}<span class="badge badge-green">{{ c.get_statut_display }}</span>{% elif c.statut == 'refusee' or c.statut == 'annulee' %}<span class="badge badge-red">{{ c.get_statut_display }}</span>{% elif c.statut == 'en_attente' %}<span class="badge badge-amber">{{ c.get_statut_display }}</span>{% else %}<span class="badge badge-blue">{{ c.get_statut_display }}</span>{% endif %}</td>
+            <td style="text-align:right;color:var(--text-primary);font-weight:600;">{{ c.montant_total|floatformat:"0g" }} F</td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% else %}
+      <div class="ap-empty"><svg viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/></svg><p>Aucune commande créée via l'API.</p></div>
+      {% endif %}
+    </div>
+
+    <div class="glass-card ap-card">
+      <div class="ap-card-head"><h3><svg viewBox="0 0 24 24"><path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2"/><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8"/></svg>Envois webhook</h3><span style="font-size:.78rem;color:var(--text-muted);">15 derniers</span></div>
+      {% if deliveries %}
+      <div class="ap-timeline">
+        {% for d in deliveries %}
+        <div class="ap-tl {% if d.statut_envoi == 'envoye' %}ok{% elif d.statut_envoi == 'echec' %}ko{% endif %}" title="{{ d.derniere_erreur }}">
+          <div><div class="l">{{ d.payload.statut }} <code>{{ d.payload.reference_externe|default:d.commande_id }}</code></div><small>{{ d.created_at|date:"d/m/Y H:i:s" }}</small></div>
+          <div>{% if d.statut_envoi == 'envoye' %}<span class="badge badge-green">HTTP {{ d.dernier_code_http }}</span>{% elif d.statut_envoi == 'echec' %}<span class="badge badge-red">Échec{% if d.dernier_code_http %} {{ d.dernier_code_http }}{% endif %}</span>{% else %}<span class="badge badge-gray">En attente</span>{% endif %}</div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="ap-empty"><p>Aucun envoi pour l'instant.</p></div>
+      {% endif %}
+    </div>
+  </div>
+</div>
 {% endblock %}
+{% block extra_scripts %}<script src="{% static 'js/admin_partenaires.js' %}"></script>{% endblock %}

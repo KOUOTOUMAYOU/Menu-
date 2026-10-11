@@ -267,6 +267,9 @@ class Plat(ApercuMixin, models.Model):
     plat_du_jour_le = models.DateField(null=True, blank=True)
     allergies = models.CharField(max_length=300, blank=True)
     ingredients = models.TextField(blank=True)
+    # Moments où le plat est servi (petit-déjeuner, dîner…) — liste gérée par
+    # l'admin, cochée par le restaurant ; alimente les bannières horaires.
+    moments = models.ManyToManyField('MomentRepas', blank=True, related_name='plats')
     created_at = models.DateTimeField(auto_now_add=True)
 
     @property
@@ -663,7 +666,8 @@ class RetraitFonds(models.Model):
     mode_paiement = models.CharField(max_length=20, choices=MODE_PAIEMENT_CHOICES, default='mtn_money')
     numero_compte = models.CharField(max_length=50, blank=True)
     statut = models.CharField(max_length=20, choices=STATUT_CHOICES, default='en_attente')
-    # Suivi du décaissement (payout CamerPay ou traitement manuel)
+    # Suivi du décaissement (agrégateur ou traitement manuel)
+    agregateur = models.CharField(max_length=20, blank=True)
     payout_reference = models.CharField(max_length=100, blank=True)
     payout_message = models.CharField(max_length=250, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -772,6 +776,14 @@ from .models_complements import (  # noqa: E402,F401
 # ─── Bannières promo (accueil client) ────────────────────────
 from .models_bannieres import Banniere, ZoneCiblage  # noqa: E402,F401
 
+# ─── Formulaires de collecte de données (popup enquête client) ──
+from .models_collecte import (  # noqa: E402,F401
+    FormulaireCollecte, QuestionCollecte, OptionCollecte, ReponseCollecte, ReponseQuestion,
+)
+
+# ─── Moments de repas & bannières horaires animées ───────────
+from .models_moments import MomentRepas, BanniereMoment, StatBanniereMoment  # noqa: E402,F401
+
 # ─── Livraison libre (paramétrage, paiements livreurs, push) ──
 from .models_livraison import (  # noqa: E402,F401
     ParametrageLivraison, PalierLivraison, PaiementLivreur, AbandonLivraison,
@@ -791,4 +803,5 @@ from .models_otp import CodeVerification  # noqa: E402,F401
 from .models_paiement import (  # noqa: E402,F401
     Agregateur, Operateur, PaysPaiement, RoutePaiement, TentativePaiement,
     AlerteAdmin, DestinataireAlerte,
+    RemboursementClient,
 )

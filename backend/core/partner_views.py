@@ -52,12 +52,36 @@ def _coord(v):
         return None
 
 
+def _entier(v):
+    """Identifiant reçu d'un tiers (query string ou JSON) → int, ou None
+    s'il est mal formé — pour répondre 400 plutôt que laisser l'ORM lever
+    une ValueError (500)."""
+    if isinstance(v, bool):
+        return None
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _booleen(v):
+    """`bool("false")` vaut True : un partenaire qui envoie le booléen sous
+    forme de chaîne doit obtenir ce qu'il a écrit."""
+    if isinstance(v, str):
+        return v.strip().lower() in ('1', 'true', 'vrai', 'oui', 'yes', 'on')
+    return bool(v)
+
+
+REFERENCE_EXTERNE_MAX = Commande._meta.get_field('reference_externe').max_length
+
+
 # ─── Candidature KYB (front door, sans clé) ───────────────────
 @extend_schema(
     tags=['Candidature'], auth=[], request=DemandePartenaireSerializer,
     summary="Déposer une candidature partenaire (KYB)",
     description=(
-        "Aucune authentification. Champs Partenaire en multipart/form-data, "
+        "Aucune authentification. Champs Partenaire en multipart/form-data "
+        "(dont plan_souhaite : decouverte | croissance | business | scale), "
         "plus les fichiers optionnels fichier_rccm / fichier_niu / "
         "fichier_piece_identite / fichier_autre (PDF/JPG/PNG, 10 Mo max)."
     ),
@@ -102,6 +126,7 @@ def deposer_candidature(request):
         {
             'id': partenaire.id,
             'statut': partenaire.statut,
+            'plan_souhaite': partenaire.plan_souhaite,
             'message': "Candidature reçue. Un identifiant API vous sera communiqué après vérification.",
         },
         status=status.HTTP_201_CREATED,
@@ -165,7 +190,10 @@ def plats_list(request):
     categorie = request.GET.get('categorie')
     q = request.GET.get('q', '').strip()
     if restaurant:
-        qs = qs.filter(restaurant_id=restaurant)
+        restaurant_id = _entier(restaurant)
+        if restaurant_id is None:
+            return Response({'error': "Paramètre 'restaurant' invalide (identifiant numérique attendu)."}, status=status.HTTP_400_BAD_REQUEST)
+        qs = qs.filter(restaurant_id=restaurant_id)
     if categorie:
         qs = qs.filter(categorie__nom__iexact=categorie)
     if q:
@@ -235,10 +263,17 @@ def creer_commande(request):
     """
     data = request.data
     partenaire = request.partenaire
+    if not isinstance(data, dict):
+        return Response({'error': 'Le corps doit être un objet JSON.'}, status=status.HTTP_400_BAD_REQUEST)
 
     reference_externe = str(data.get('reference_externe') or '').strip()
     if not reference_externe:
         return Response({'error': 'reference_externe requis'}, status=status.HTTP_400_BAD_REQUEST)
+    if len(reference_externe) > REFERENCE_EXTERNE_MAX:
+        return Response(
+            {'error': f'reference_externe trop longue ({REFERENCE_EXTERNE_MAX} caractères maximum).'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     existante = Commande.objects.filter(partenaire=partenaire, reference_externe=reference_externe).first()
     if existante:
@@ -251,24 +286,38 @@ def creer_commande(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    restaurant_id = data.get('restaurant')
+    restaurant_id = _entier(data.get('restaurant'))
+    if restaurant_id is None:
+        return Response({'error': "Champ 'restaurant' requis (identifiant numérique)."}, status=status.HTTP_400_BAD_REQUEST)
     try:
         restaurant = RestaurantProfile.objects.get(id=restaurant_id, is_verified=True)
     except RestaurantProfile.DoesNotExist:
         return Response({'error': 'Restaurant introuvable'}, status=status.HTTP_404_NOT_FOUND)
 
     items = data.get('items', [])
+    if not isinstance(items, list):
+        return Response({'error': "Champ 'items' invalide (liste attendue)."}, status=status.HTTP_400_BAD_REQUEST)
     if not items:
         return Response({'error': 'Le panier est vide'}, status=status.HTTP_400_BAD_REQUEST)
+
+    emporter = _booleen(data.get('emporter'))
+    latitude, longitude = _coord(data.get('latitude')), _coord(data.get('longitude'))
+    adresse_livraison = str(data.get('adresse_livraison') or '').strip()
+    if not emporter and (not adresse_livraison or latitude is None or longitude is None):
+        # Sans position, ni les frais (paliers de distance) ni la zone
+        # desservie ne peuvent être calculés, et le livreur ne sait pas où aller.
+        return Response(
+            {'error': "Livraison : adresse_livraison, latitude et longitude sont requis (ou emporter: true)."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     try:
         with transaction.atomic():
             commande = construire_commande(
                 user=None, restaurant=restaurant, items=items,
-                adresse_livraison=data.get('adresse_livraison', ''),
-                latitude=_coord(data.get('latitude')), longitude=_coord(data.get('longitude')),
-                notes=data.get('notes', ''), mode_paiement=mode_paiement,
-                emporter=bool(data.get('emporter')),
+                adresse_livraison=adresse_livraison, latitude=latitude, longitude=longitude,
+                notes=str(data.get('notes') or '')[:1000], mode_paiement=mode_paiement,
+                emporter=emporter,
             )
             commande.partenaire = partenaire
             commande.reference_externe = reference_externe

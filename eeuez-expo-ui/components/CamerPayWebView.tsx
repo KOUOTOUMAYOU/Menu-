@@ -10,6 +10,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  Linking,
   Modal,
   StyleSheet,
   Text,
@@ -17,6 +18,7 @@ import {
   View,
 } from 'react-native';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
+import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { X, ShieldCheck, TriangleAlert } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -115,6 +117,18 @@ export function CamerPayWebView({ paymentUrl, orderId, groupeId, onSuccess, onCa
     }
   };
 
+  /** Les pages Mobile Money (CinetPay, CamerPay…) ouvrent parfois un code
+   *  USSD (tel:*126#), l'appli de l'opérateur (wave://, intent://…) ou un
+   *  e-mail : le WebView ne sait pas les afficher, le téléphone si. */
+  const handleShouldStart = (req: ShouldStartLoadRequest) => {
+    if (/^(https?|about|data|blob):/i.test(req.url)) return true;
+    // intent:// (Android) : on préfère l'URL de repli web quand elle existe.
+    const repli = req.url.startsWith('intent://') ? req.url.match(/S\.browser_fallback_url=([^;]+)/)?.[1] : undefined;
+    const url = repli ? decodeURIComponent(repli) : req.url;
+    Linking.openURL(url).catch(() => { /* appli absente : la page reste affichée */ });
+    return false;
+  };
+
   const handleNavChange = (nav: WebViewNavigation) => {
     if (handledRef.current) return;
     // Échec / annulation → état d'échec visible, avec option de réessayer.
@@ -207,6 +221,8 @@ export function CamerPayWebView({ paymentUrl, orderId, groupeId, onSuccess, onCa
               source={{ uri: paymentUrl }}
               style={styles.webview}
               onNavigationStateChange={handleNavChange}
+              onShouldStartLoadWithRequest={handleShouldStart}
+              originWhitelist={['*']}
               onLoadStart={() => setLoading(true)}
               onLoadEnd={() => setLoading(false)}
               onError={() => { setLoading(false); setLoadError(true); }}
