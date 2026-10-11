@@ -2,7 +2,7 @@
   "expo": {
     "name": "Menu",
     "slug": "menu",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "scheme": "menu",
     "orientation": "portrait",
     "icon": "./assets/app-icon.png",
@@ -32,7 +32,7 @@
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
       ],
-      "versionCode": 2
+      "versionCode": 3
     },
     "web": {
       "favicon": "./assets/favicon.png"
