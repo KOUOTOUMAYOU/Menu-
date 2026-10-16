@@ -1123,22 +1123,46 @@ def map_restaurants_search(request):
 #  CAMERPAY — Webhook & page de retour
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def _camerpay_notify_reservation(payment_ref, statut_interne):
-    """Traite la notification CamerPay d'une réservation (ref « RESA-<id> »)."""
-    try:
-        resa_id = int(payment_ref.split('-')[1])
-        resa = Reservation.objects.get(pk=resa_id)
-    except (IndexError, ValueError, Reservation.DoesNotExist):
-        return HttpResponse('OK')  # ref inconnue → 200 pour stopper les retentatives
+def _camerpay_notify_reservation(payment_ref, statut_interne, amount_recu=None, txn_uuid=''):
+    """Traite la notification d'un paiement de réservation (ref « RESA-<id> »)."""
+    with transaction.atomic():
+        try:
+            resa_id = int(payment_ref.split('-')[1])
+            # Verrou de ligne : webhook et vérification simultanés ne traitent pas deux fois
+            resa = Reservation.objects.select_for_update().get(pk=resa_id)
+        except (IndexError, ValueError, Reservation.DoesNotExist):
+            if statut_interne == 'complete':
+                _alerter_paiement_a_rembourser(
+                    f'Paiement reçu sans réservation — {payment_ref}',
+                    "Le client a été débité mais aucune réservation ne correspond : remboursement à prévoir.",
+                    {'reference': payment_ref, 'provider_reference': txn_uuid, 'montant': amount_recu},
+                )
+            return HttpResponse('OK')  # ref inconnue → 200 pour stopper les retentatives
 
-    if resa.statut == 'payee':
-        return HttpResponse('OK')  # idempotence
+        if resa.statut == 'payee':
+            _signaler_double_paiement(payment_ref, resa.provider_reference, txn_uuid, statut_interne)
+            return HttpResponse('OK')  # idempotence
 
-    if statut_interne == 'complete':
+        if statut_interne != 'complete':
+            return HttpResponse('OK')
+        if not _montant_conforme(payment_ref, amount_recu, resa.prix):
+            return HttpResponse('Montant incohérent', status=400)
+        if resa.statut != 'acceptee':
+            # Annulée / refusée entre-temps : l'argent est reçu, la réservation n'existe plus
+            _alerter_paiement_a_rembourser(
+                f'Réservation {resa.get_statut_display().lower()} payée — {payment_ref}',
+                "Le client a payé une réservation qui n'est plus acceptée : remboursement à prévoir.",
+                {'reference': payment_ref, 'statut': resa.statut, 'provider_reference': txn_uuid},
+            )
+            return HttpResponse('OK')
         if not resa.code:
             resa.code = Livraison.generer_code()
         resa.statut = 'payee'
-        resa.save(update_fields=['statut', 'code', 'updated_at'])
+        champs = ['statut', 'code', 'updated_at']
+        if txn_uuid:
+            resa.provider_reference = txn_uuid
+            champs.append('provider_reference')
+        resa.save(update_fields=champs)
     return HttpResponse('OK')
 
 
@@ -1175,6 +1199,26 @@ def _echec_d_une_ancienne_tentative(statut_interne, uuid_courant, uuid_recu):
     )
 
 
+def _montant_conforme(reference, amount_recu, attendu):
+    """Montant notifié égal au montant attendu ; absent = rien à comparer
+    (vérifié par ailleurs), illisible = refusé (jamais ignoré)."""
+    if amount_recu in (None, ''):
+        return True
+    try:
+        ok = int(float(amount_recu)) == int(attendu)
+    except (TypeError, ValueError):
+        ok = False
+    if not ok:
+        logger.error('Paiement : montant incohérent pour %s (reçu %s, attendu %s).', reference, amount_recu, attendu)
+    return ok
+
+
+def _alerter_paiement_a_rembourser(titre, message, details):
+    from .paiements import alertes
+    alertes.alerter(titre=titre, message=message, niveau='critique', details=details,
+                    cle_anti_rafale=f"a-rembourser:{details.get('reference')}")
+
+
 def _signaler_double_paiement(reference, uuid_connu, uuid_recu, statut_interne):
     """Un « completed » arrive pour une référence déjà payée via une AUTRE
     transaction CamerPay (ex. « Réessayer » alors que la 1re tentative finit
@@ -1183,6 +1227,12 @@ def _signaler_double_paiement(reference, uuid_connu, uuid_recu, statut_interne):
         logger.error(
             'CamerPay : DOUBLE PAIEMENT probable sur %s (déjà payé via %s, nouveau paiement %s) '
             '— remboursement manuel à prévoir.', reference, uuid_connu, uuid_recu,
+        )
+        _alerter_paiement_a_rembourser(
+            f'Double paiement — {reference}',
+            "Le client a payé deux fois la même référence : remboursez le second paiement "
+            "(page Remboursements de l'admin).",
+            {'reference': reference, 'paiement_retenu': uuid_connu, 'paiement_en_trop': uuid_recu},
         )
     elif statut_interne == 'remboursee':
         logger.warning('CamerPay : remboursement notifié pour %s, déjà marqué payé — à vérifier.', reference)
@@ -1208,19 +1258,19 @@ def _camerpay_notify_groupe_verrouille(payment_ref, statut_interne, amount_recu,
                 '— client débité sans commande, remboursement manuel à prévoir.',
                 payment_ref, txn_uuid, amount_recu,
             )
+            _alerter_paiement_a_rembourser(
+                f'Paiement reçu sans commande — {payment_ref}',
+                "Le client a été débité mais aucune commande ne correspond : remboursement à prévoir.",
+                {'reference': payment_ref, 'provider_reference': txn_uuid, 'montant': amount_recu},
+            )
         return HttpResponse('OK')  # référence inconnue → 200, pas de retentative
 
     if paiement.statut == 'complete':
         _signaler_double_paiement(payment_ref, paiement.provider_reference, txn_uuid, statut_interne)
         return HttpResponse('OK')  # idempotence
 
-    try:
-        if amount_recu and int(float(amount_recu)) != int(paiement.montant):
-            logger.error('CamerPay : montant incohérent pour %s (reçu %s, attendu %s).',
-                         payment_ref, amount_recu, paiement.montant)
-            return HttpResponse('Montant incohérent', status=400)
-    except (TypeError, ValueError):
-        pass
+    if not _montant_conforme(payment_ref, amount_recu, paiement.montant):
+        return HttpResponse('Montant incohérent', status=400)
 
     if _echec_d_une_ancienne_tentative(statut_interne, paiement.provider_reference, txn_uuid):
         return HttpResponse('OK')
@@ -1315,6 +1365,11 @@ def _camerpay_notify_commande(invoice_id, statut_interne, amount_recu, txn_uuid)
                 '— client débité sans commande, remboursement manuel à prévoir.',
                 invoice_id, txn_uuid, amount_recu,
             )
+            _alerter_paiement_a_rembourser(
+                f'Paiement reçu sans commande — {invoice_id}',
+                "Le client a été débité mais aucune commande ne correspond : remboursement à prévoir.",
+                {'reference': invoice_id, 'provider_reference': txn_uuid, 'montant': amount_recu},
+            )
         # Référence inconnue — on répond 200 pour éviter les retentatives CamerPay
         return HttpResponse('OK')
 
@@ -1324,13 +1379,8 @@ def _camerpay_notify_commande(invoice_id, statut_interne, amount_recu, txn_uuid)
         return HttpResponse('OK')
 
     # Vérifie que le montant payé correspond bien à celui attendu
-    try:
-        if amount_recu and int(float(amount_recu)) != int(txn.montant):
-            logger.error('CamerPay : montant incohérent pour %s (reçu %s, attendu %s).',
-                         invoice_id, amount_recu, txn.montant)
-            return HttpResponse('Montant incohérent', status=400)
-    except (TypeError, ValueError):
-        pass
+    if not _montant_conforme(invoice_id, amount_recu, txn.montant):
+        return HttpResponse('Montant incohérent', status=400)
 
     if _echec_d_une_ancienne_tentative(statut_interne, txn.provider_reference, txn_uuid):
         return HttpResponse('OK')

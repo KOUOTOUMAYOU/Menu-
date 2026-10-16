@@ -20,9 +20,13 @@ def appliquer(evenement, agregateur_code):
     """Applique un EvenementPaiement. Renvoie la réponse HTTP du traitement."""
     from core import api_views as av
 
+    refus = _controle_montant_devise(evenement, agregateur_code)
+    if refus is not None:
+        return refus
     ref = evenement.reference
     if ref.startswith('RESA-'):
-        reponse = av._camerpay_notify_reservation(ref, evenement.statut)
+        reponse = av._camerpay_notify_reservation(ref, evenement.statut, evenement.montant,
+                                                  evenement.provider_reference)
     elif ref.startswith('EEUEZG-'):
         reponse = av._camerpay_notify_groupe(ref, evenement.statut, evenement.montant, evenement.provider_reference)
     else:
@@ -31,6 +35,46 @@ def appliquer(evenement, agregateur_code):
     if reponse.status_code < 300:
         _maj_journal(evenement, agregateur_code)
     return reponse
+
+
+def _controle_montant_devise(evenement, agregateur_code):
+    """Un paiement « réussi » doit porter le montant et la devise lancés (journal
+    des tentatives) : un montant illisible ou différent, une autre devise, et
+    rien n'est confirmé. None si tout concorde (ou rien à comparer)."""
+    from django.http import HttpResponse
+    from core.models import TentativePaiement
+    from . import alertes
+    if evenement.statut != COMPLETE or (evenement.montant in (None, '') and not evenement.devise):
+        return None
+    qs = TentativePaiement.objects.filter(reference=evenement.reference, agregateur=agregateur_code,
+                                          sens='encaissement').exclude(statut='echec_lancement')
+    if evenement.provider_reference:
+        qs = qs.filter(provider_reference=evenement.provider_reference) or qs
+    tentative = qs.order_by('-created_at').first()
+    probleme = ''
+    if evenement.montant not in (None, ''):
+        try:
+            montant = int(float(evenement.montant))
+        except (TypeError, ValueError):
+            probleme = f'montant illisible ({evenement.montant!r})'
+        else:
+            if tentative and montant != int(tentative.montant):
+                probleme = f'montant reçu {montant}, attendu {int(tentative.montant)}'
+    if not probleme and tentative and evenement.devise and evenement.devise.upper() != tentative.devise.upper():
+        probleme = f'devise reçue {evenement.devise}, attendue {tentative.devise}'
+    if not probleme:
+        return None
+    logger.error('Paiement %s via %s refusé : %s.', evenement.reference, agregateur_code, probleme)
+    alertes.alerter(
+        titre=f'Paiement incohérent refusé — {evenement.reference}',
+        message="L'agrégateur annonce un paiement réussi qui ne correspond pas à la demande : rien n'a été confirmé. "
+                "Vérifiez la transaction dans son tableau de bord.",
+        niveau='critique',
+        details={'reference': evenement.reference, 'agregateur': agregateur_code,
+                 'provider_reference': evenement.provider_reference, 'probleme': probleme},
+        cle_anti_rafale=f'paiement-incoherent:{evenement.reference}',
+    )
+    return HttpResponse('Montant ou devise incohérent', status=400)
 
 
 def _maj_journal(evenement, agregateur_code):

@@ -331,6 +331,7 @@ class PawaPay(Adaptateur):
         statut = {'COMPLETED': COMPLETE, 'FAILED': ECHOUEE}.get(etat)
         return EvenementPaiement(reference=reference or ref_client, provider_reference=provider_reference,
                                  statut=statut, montant=_montant(data) if statut == COMPLETE else None,
+                                 devise=str(data.get('currency') or '') or None,
                                  brut={'status': etat, 'failure': _motif(data)[0]})
 
     def _jamais_arrive(self, provider_reference, reference):

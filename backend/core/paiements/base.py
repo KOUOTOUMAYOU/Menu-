@@ -54,6 +54,7 @@ class EvenementPaiement:
     provider_reference: str
     statut: Optional[str]        # COMPLETE / ECHOUEE / REMBOURSEE / None (en cours)
     montant: Optional[str] = None
+    devise: Optional[str] = None  # devise payée, si l'agrégateur la donne
     brut: dict = field(default_factory=dict)
 
 

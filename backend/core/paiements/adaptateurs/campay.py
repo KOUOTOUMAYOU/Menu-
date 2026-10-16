@@ -318,6 +318,7 @@ class Campay(Adaptateur):
         return EvenementPaiement(
             reference=reference or re.sub(r'-[0-9A-F]{4}$', '', externe),
             provider_reference=provider_reference, statut=STATUTS.get(statut_campay), montant=montant,
+            devise=str(donnees.get('currency') or '') or None,
             brut={'status': statut_campay, 'operator': donnees.get('operator'), 'code': donnees.get('code')},
         )
 

@@ -435,9 +435,14 @@ class CinetPay(Adaptateur):
             logger.error('CinetPay : transaction %s demandée, %s reçue.', provider_reference, tid)
             return None
 
+        try:
+            montant = str(int(float(donnees['amount']))) if donnees.get('amount') not in (None, '') else None
+        except (TypeError, ValueError):
+            montant = str(donnees.get('amount'))  # illisible : refusé par le contrôle commun
         return EvenementPaiement(
             reference=reference or reference_cinetpay, provider_reference=provider_reference,
-            statut=STATUTS.get(statut_cinetpay),
+            statut=STATUTS.get(statut_cinetpay), montant=montant,
+            devise=str(donnees.get('currency') or '') or None,
             brut={'status': statut_cinetpay, 'code': _code(donnees)},
         )
 

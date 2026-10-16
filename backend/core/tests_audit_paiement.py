@@ -489,3 +489,87 @@ class SuppressionCompteDemoTests(TestCase):
         self.assertEqual(api.post('/api/client/compte/supprimer', {'password': 'client123'}, format='json').status_code, 409)
         demo.refresh_from_db()
         self.assertTrue(demo.is_active)
+
+
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', ADMIN_ALERT_EMAILS=[])
+class ControleMontantDeviseTests(BaseAudit):
+    """Contrôle commun (tous agrégateurs) du montant et de la devise d'un paiement réussi."""
+
+    def setUp(self):
+        super().setUp()
+        from core.models import TentativePaiement
+        self.txn = Transaction.objects.create(commande=self.commande, type='paiement_client', mode_paiement='mtn_money',
+                                              montant=5000, statut='en_attente', reference='EEUEZ-9-AAA',
+                                              provider_reference='dep-1', agregateur='pawapay')
+        TentativePaiement.objects.create(reference='EEUEZ-9-AAA', objet='commande', agregateur='pawapay',
+                                         montant=5000, devise='XAF', statut='en_attente', provider_reference='dep-1')
+
+    def appliquer(self, **kw):
+        from core.paiements.base import COMPLETE, EvenementPaiement
+        from core.paiements.traitement import appliquer
+        return appliquer(EvenementPaiement(reference='EEUEZ-9-AAA', provider_reference='dep-1', statut=COMPLETE, **kw),
+                         'pawapay')
+
+    def assert_refuse(self, reponse):
+        from core.models import AlerteAdmin
+        self.assertEqual(reponse.status_code, 400)
+        self.commande.refresh_from_db()
+        self.assertFalse(self.commande.paiement_confirme)
+        self.assertTrue(AlerteAdmin.objects.filter(niveau='critique', titre__startswith='Paiement incohérent').exists())
+
+    def test_montant_different_refuse(self):
+        self.assert_refuse(self.appliquer(montant='500', devise='XAF'))
+
+    def test_devise_differente_refusee(self):
+        self.assert_refuse(self.appliquer(montant='5000', devise='XOF'))
+
+    def test_montant_illisible_refuse(self):
+        self.assert_refuse(self.appliquer(montant='cinq mille'))
+
+    def test_montant_et_devise_conformes_confirment(self):
+        self.assertEqual(self.appliquer(montant='5000', devise='XAF').status_code, 200)
+        self.commande.refresh_from_db()
+        self.assertTrue(self.commande.paiement_confirme)
+
+    def test_double_paiement_alerte_l_admin(self):
+        from core.models import AlerteAdmin
+        from core.paiements.base import COMPLETE, EvenementPaiement
+        from core.paiements.traitement import appliquer
+        self.appliquer(montant='5000')
+        appliquer(EvenementPaiement(reference='EEUEZ-9-AAA', provider_reference='dep-2', statut=COMPLETE), 'pawapay')
+        self.assertTrue(AlerteAdmin.objects.filter(titre='Double paiement — EEUEZ-9-AAA').exists())
+
+
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', ADMIN_ALERT_EMAILS=[])
+class PaiementReservationTests(BaseAudit):
+    def reservation(self, statut='acceptee'):
+        from datetime import timedelta
+        from django.utils import timezone
+        from core.models import Reservation
+        return Reservation.objects.create(client=self.client_user, restaurant=self.resto, nom='N', prix=7000,
+                                          date_reservation=timezone.now() + timedelta(days=1), statut=statut,
+                                          provider_reference='dep-r')
+
+    def test_montant_incoherent_refuse(self):
+        from core.api_views import _camerpay_notify_reservation
+        resa = self.reservation()
+        self.assertEqual(_camerpay_notify_reservation(f'RESA-{resa.pk}', 'complete', '700', 'dep-r').status_code, 400)
+        resa.refresh_from_db()
+        self.assertEqual(resa.statut, 'acceptee')
+
+    def test_reservation_annulee_payee_alerte_sans_confirmer(self):
+        from core.api_views import _camerpay_notify_reservation
+        from core.models import AlerteAdmin
+        resa = self.reservation(statut='annulee')
+        _camerpay_notify_reservation(f'RESA-{resa.pk}', 'complete', '7000', 'dep-r')
+        resa.refresh_from_db()
+        self.assertEqual(resa.statut, 'annulee')
+        self.assertTrue(AlerteAdmin.objects.filter(niveau='critique', titre__contains=f'RESA-{resa.pk}').exists())
+
+    def test_paiement_conforme_confirme(self):
+        from core.api_views import _camerpay_notify_reservation
+        resa = self.reservation()
+        _camerpay_notify_reservation(f'RESA-{resa.pk}', 'complete', '7000', 'dep-r')
+        resa.refresh_from_db()
+        self.assertEqual(resa.statut, 'payee')
+        self.assertTrue(resa.code)
