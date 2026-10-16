@@ -18,7 +18,7 @@ import type { BanniereMomentDTO } from '../../services/dto';
 
 export default function MomentScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { plats, dataLoading } = useApp();
+  const { platsZone: plats, dataLoading } = useApp();  // zone du client (ville + 15 km)
   const [banniere, setBanniere] = useState<BanniereMomentDTO | null>(() => cacheBannieresMoments.get(Number(id)) ?? null);
   const [recherche, setRecherche] = useState(!banniere);
 

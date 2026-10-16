@@ -39,6 +39,9 @@ export interface Resto {
   adresse?: string | null;
   /** Devise (ISO 4217) de tous les prix du restaurant — XAF, XOF… */
   devise: string;
+  /** Dans la zone du client (sa ville + 15 km) : seuls ceux-là sont montrés
+   *  à l'accueil et sur la page Plats hors recherche. */
+  dansZone: boolean;
   /** Frais de livraison de repli (barème absent / distance inconnue). */
   fraisLivraison: number;
   /** Barème par distance, trié par km croissant. Vide = tarif unique. */
@@ -83,6 +86,8 @@ export interface Dish {
   price: number;
   /** Devise du restaurant (ISO 4217) : le prix y est exprimé, sans conversion. */
   devise: string;
+  /** Restaurant dans la zone du client (voir Resto.dansZone). */
+  dansZone: boolean;
   icon: LucideIcon;
   grad: Gradient;
   rating: string;
@@ -246,6 +251,7 @@ export function mapResto(d: RestoDTO): Resto {
     // « adresse, ville » quand les deux existent, sinon celui qui est renseigné.
     adresse: [d.adresse, d.ville].filter(Boolean).join(', ') || null,
     devise: d.devise || DEVISE_DEFAUT,
+    dansZone: d.dans_zone ?? true,  // serveur antérieur aux zones : tout est montré
     fraisLivraison: Number(d.frais_livraison ?? 0),
     paliersLivraison: (d.paliers_livraison ?? [])
       .map(p => ({ km: Number(p.jusqu_a_km), prix: Number(p.prix) }))
@@ -277,6 +283,7 @@ export function mapPlat(d: PlatDTO): Dish {
     // Prix payé par le client = prix de base majoré du pourcentage plateforme
     price: Number(d.prix_client ?? d.prix),
     devise: d.devise || DEVISE_DEFAUT,
+    dansZone: d.dans_zone ?? true,
     icon: iconForPlat(d.nom, d.categorie_nom),
     grad: gradForId(d.categorie ?? d.id),
     rating: d.note ? String(d.note) : '—',

@@ -58,6 +58,7 @@ export interface PlatDTO {
   prix: string;          // prix de base fixé par le restaurant
   prix_client?: number;  // prix payé par le client (base + pourcentage plateforme)
   devise?: string;       // devise du restaurant (XAF, XOF…) — absente sur un ancien serveur
+  dans_zone?: boolean;   // restaurant dans la zone du client (listes de l'accueil / page Plats)
   frais_livraison?: string; // frais de livraison du plat (fixé par le restaurant)
   /** Options à choisir : un seul choix par groupe. */
   groupes_complements?: {
@@ -145,6 +146,7 @@ export interface RestoDTO {
   id: number;
   nom: string;
   devise?: string;
+  dans_zone?: boolean;
   description: string;
   adresse: string;
   ville: string;
@@ -313,6 +315,8 @@ export interface FeedPageDTO {
   /** À renvoyer tel quel pour la page suivante (fige le classement). */
   curseur: string;
   a_suivant: boolean;
+  /** 'ok' (zone du client), 'vide' (rien près de lui : publications de partout), 'inconnue'. */
+  zone?: 'ok' | 'vide' | 'inconnue';
 }
 
 export interface PublicationLikeToggleDTO {

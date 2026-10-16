@@ -26,8 +26,13 @@ export const fetchBannieres = (cible: CibleBannieres = {}) =>
 export const fetchBannieresVersion = (cible: CibleBannieres = {}) =>
   apiGet<{ version: string }>('/client/bannieres/version', { query: { ...cible } });
 
-export const fetchRestaurants = (q?: string) =>
-  apiGet<RestoDTO[]>('/client/restaurants', { query: { q } });
+/** Position du client (adresse de livraison ou GPS) : le serveur en déduit
+ *  sa zone (ville + 15 km). Sans position, la ville du profil (compte connecté). */
+export interface PositionZone { lat?: number; lon?: number }
+
+/** Tous les restaurants, ceux de la zone d'abord et marqués `dans_zone`. */
+export const fetchRestaurants = (q?: string, zone: PositionZone = {}) =>
+  apiGet<RestoDTO[]>('/client/restaurants', { query: { q, ...zone }, auth: true });
 
 export const fetchRestaurant = (id: number) =>
   apiGet<RestoDTO>(`/client/restaurants/${id}`);
@@ -60,8 +65,9 @@ export const fetchTendances = (coords?: { lat: number; lon: number } | null) =>
   });
 
 // ─── Recommandations personnalisées ─────────────────────────
+/** « Pour vous » : uniquement la zone du client (zone vide : les plus proches de partout). */
 export const fetchRecommendations = (lat?: number, lon?: number, limit = 20) =>
-  apiGet<RecommandationsDTO>('/client/recommandations', { query: { lat, lon, limit } });
+  apiGet<RecommandationsDTO>('/client/recommandations', { query: { lat, lon, limit }, auth: true });
 
 // ─── Notation d'un plat ──────────────────────────────────────
 export const ratePlat = (platId: number, note: number) =>

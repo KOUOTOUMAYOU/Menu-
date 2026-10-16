@@ -84,12 +84,14 @@ def _stats():
     return orders, likes, followers
 
 
-def recommander_plats(lat=None, lon=None, limit=20):
-    """Retourne [(plat, score, dist_km, détail)] triés du meilleur au moins bon."""
+def recommander_plats(lat=None, lon=None, limit=20, restaurant_ids=None):
+    """Retourne [(plat, score, dist_km, détail)] triés du meilleur au moins bon.
+    `restaurant_ids` : limite aux restaurants de la zone du client (None = tous)."""
     plats = list(
         Plat.objects.filter(
             is_available=True, is_visible=True,
             restaurant__is_open=True, restaurant__is_verified=True,
+            **({'restaurant_id__in': restaurant_ids} if restaurant_ids is not None else {}),
         ).select_related('restaurant', 'categorie')
     )
     if not plats:
@@ -123,9 +125,12 @@ def recommander_plats(lat=None, lon=None, limit=20):
     return scored[:limit]
 
 
-def recommander_restaurants(lat=None, lon=None, limit=10):
+def recommander_restaurants(lat=None, lon=None, limit=10, restaurant_ids=None):
     """Retourne [(resto, score, dist_km)] triés du meilleur au moins bon."""
-    restos = list(RestaurantProfile.objects.filter(is_open=True, is_verified=True))
+    restos = list(RestaurantProfile.objects.filter(
+        is_open=True, is_verified=True,
+        **({'id__in': restaurant_ids} if restaurant_ids is not None else {}),
+    ))
     if not restos:
         return []
 

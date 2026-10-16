@@ -26,6 +26,7 @@ import { SkeletonBlock } from '../../components/Skeleton';
 import { CategoryTile, DishCarousel, RestoFloatCard } from '../../components/cards';
 import { PromoBanner } from '../../components/PromoBanner';
 import { PublicationCard } from '../../components/PublicationCard';
+import { AvisZone } from '../../components/AvisZone';
 import { fetchFeed } from '../../services/publications';
 import type { PublicationDTO } from '../../services/dto';
 import { errorIcon } from '../../components/ErrorNotice';
@@ -42,7 +43,7 @@ type LigneFil =
 export default function HomeScreen() {
   const {
     colors, mode, toggleTheme, user,
-    categories, restaurants, popular, dataLoading, dataError, reloadCatalogue,
+    categories, restaurants, restosZone, positionZone, popular, dataLoading, dataError, reloadCatalogue,
     recommended, recoRestos, positionUsed, reloadRecommendations,
     bannieres, checkBannieres,
   } = useApp();
@@ -50,9 +51,13 @@ export default function HomeScreen() {
   const goPlats = () => router.push('/(client)/plats');
   const firstName = user?.first_name || 'Gourmand';
 
-  // Suggestions personnalisées (proximité + retours) ; repli : populaires
+  // Suggestions personnalisées (proximité + retours) ; repli : populaires.
+  // Tout est limité à la zone du client (sa ville + 15 km — côté serveur).
   const forYou = recommended.length ? recommended : popular;
-  const restoList = recoRestos.length ? recoRestos : restaurants;
+  const restoList = recoRestos.length ? recoRestos : restosZone;
+  // Position lue au moment de charger une page du fil (ref : pas de re-création)
+  const positionFil = useRef(positionZone);
+  positionFil.current = positionZone;
 
   // ─── Fil de publications (défilement infini) ─────────────────
   // Le curseur fige le classement : sans lui, la page 2 serait recalculée
@@ -76,7 +81,8 @@ export default function HomeScreen() {
     const generation = p.generation;
     p.enCours = true;
     try {
-      const res = await fetchFeed(p.page, p.curseur, TAILLE_PAGE_FIL);
+      const pos = positionFil.current;
+      const res = await fetchFeed(p.page, p.curseur, TAILLE_PAGE_FIL, pos ? { lat: pos.lat, lon: pos.lon } : {});
       if (generation !== p.generation) return;  // un rafraîchissement a eu lieu entre-temps
       p.curseur = res.curseur;
       p.page += 1;
@@ -98,7 +104,9 @@ export default function HomeScreen() {
     }
   }, []);
 
-  useEffect(() => { chargerPage(true); }, [chargerPage]);   // au montage uniquement
+  // Au montage, puis quand la zone change (adresse de livraison, position GPS obtenue)
+  const cleZoneFil = positionZone ? `${positionZone.lat.toFixed(2)},${positionZone.lon.toFixed(2)}` : '';
+  useEffect(() => { chargerPage(true); }, [chargerPage, cleZoneFil]);
 
   const chargerSuite = useCallback(async () => {
     if (!aSuivant || !aDefile.current || pagination.current.enCours) return;
@@ -202,6 +210,9 @@ export default function HomeScreen() {
               ))}
             </ScrollView>
           )}
+
+          {/* Aucun restaurant près du client / zone inconnue */}
+          <AvisZone />
 
           {/* Pour vous — suggestions personnalisées */}
           {dataLoading && !forYou.length ? (

@@ -18,6 +18,7 @@ from .models import (
 )
 from .classement_plats import annoter_popularite, classer_plats
 from .prechargement_plats import precharger_plats, precharger_restaurants
+from .zone_client import zone_de_la_requete
 from .serializers import (
     RestaurantProfileSerializer, PlatSerializer, CategorieSerializer,
     FavoriSerializer, AbonnementSerializer, AvisSerializer,
@@ -39,14 +40,28 @@ def _parse_coord(value):
 @api_view(['GET'])
 @permission_classes([permissions.AllowAny])
 def restaurants_list(request):
+    """Tous les restaurants (la recherche de l'app porte sur tous), ceux de la
+    zone du client d'abord — les plus proches en tête — marqués `dans_zone`
+    (voir core/zone_client.py) : l'accueil et la page Plats n'affichent qu'eux."""
     qs = RestaurantProfile.objects.filter(
         is_open=True, is_verified=True,
     ).prefetch_related('paliers_livraison').order_by('-id')
     q = request.GET.get('q', '').strip()
     if q:
         qs = qs.filter(nom__icontains=q)
-    restos = precharger_restaurants(list(qs), user=request.user)
-    return Response(RestaurantProfileSerializer(restos, many=True, context={'request': request}).data)
+    restos = list(qs)
+    zone = zone_de_la_requete(request)
+    restos.sort(key=lambda r: (not zone.contient(r.id), zone.distance(r.id) is None, zone.distance(r.id) or 0))
+    restos = precharger_restaurants(restos, user=request.user)
+    data = RestaurantProfileSerializer(restos, many=True, context={'request': request}).data
+    return Response(_marquer_zone(data, zone, lambda d: d['id']))
+
+
+def _marquer_zone(donnees, zone, restaurant_id):
+    """Ajoute `dans_zone` à chaque élément sérialisé."""
+    for d in donnees:
+        d['dans_zone'] = zone.contient(restaurant_id(d))
+    return donnees
 
 
 @api_view(['GET'])
@@ -87,13 +102,17 @@ def plats_list(request):
     # Ordre « découverte » personnalisé (ville, popularité, aléa, nouveautés) ;
     # ?ordre=recent garde l'ancien ordre chronologique.
     user = request.user if request.user.is_authenticated else None
+    # Zone du client : ses plats passent devant et sont marqués `dans_zone`
+    # (l'app n'affiche qu'eux hors recherche — voir core/zone_client.py)
+    zone = zone_de_la_requete(request)
     if request.GET.get('ordre') == 'recent':
         plats = annoter_popularite(qs).order_by('-id')
     else:
         ville = (getattr(user, 'ville', '') or request.GET.get('ville', '')).strip()
-        plats = classer_plats(annoter_popularite(qs), user=user, ville=ville)
+        plats = classer_plats(annoter_popularite(qs), user=user, ville=ville, zone=zone)
     plats = precharger_plats(plats, user=user)  # ~10 requêtes au lieu de ~7 par plat
-    return Response(PlatSerializer(plats, many=True, context={'request': request}).data)
+    data = PlatSerializer(plats, many=True, context={'request': request}).data
+    return Response(_marquer_zone(data, zone, lambda d: d['restaurant']))
 
 
 @api_view(['GET'])
@@ -394,8 +413,13 @@ def recommandations(request):
     except ValueError:
         limit = 20
 
+    # Uniquement la zone du client (sa ville + 15 km autour de lui) ; zone vide
+    # ou inconnue : les plus proches / populaires de partout, signalés à l'app.
+    zone = zone_de_la_requete(request)
+    ids_zone = zone.ids if zone.connue and not zone.vide else None
+
     plats_payload = []
-    lignes = recommendation.recommander_plats(lat, lon, limit=limit)
+    lignes = recommendation.recommander_plats(lat, lon, limit=limit, restaurant_ids=ids_zone)
     # Préchargement groupé : l'ordre du moteur « Pour vous » est conservé tel quel
     precharger_plats([row[0] for row in lignes], user=request.user)
     for plat, score, dist, detail in lignes:
@@ -410,7 +434,7 @@ def recommandations(request):
         plats_payload.append(data)
 
     restos_payload = []
-    restos_classes = recommendation.recommander_restaurants(lat, lon, limit=limit)
+    restos_classes = recommendation.recommander_restaurants(lat, lon, limit=limit, restaurant_ids=ids_zone)
     precharger_restaurants([row[0] for row in restos_classes], user=request.user)
     for resto, score, dist in restos_classes:
         data = RestaurantProfileSerializer(resto, context={'request': request}).data
@@ -424,6 +448,8 @@ def recommandations(request):
 
     return Response({
         'position_utilisee': lat is not None and lon is not None,
+        # 'inconnue' (ni position ni ville), 'vide' (aucun restaurant dans la zone) ou 'ok'
+        'zone': 'inconnue' if not zone.connue else ('vide' if zone.vide else 'ok'),
         'plats': plats_payload,
         'restaurants': restos_payload,
     })

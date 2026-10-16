@@ -9,6 +9,11 @@
 #    · engagement  40 %  — likes×1 + commentaires×2 (échelle log)
 #    · fraîcheur   30 %  — décroissance par demi-vie (3 jours)
 #    · affinité    30 %  — restaurants suivis + catégories déjà commandées
+#    · proximité   25 %  — restaurant tout proche du client (position connue)
+#
+#  Seules les publications des restaurants de la ZONE du client (sa ville +
+#  15 km autour de lui, voir core/zone_client.py) sont proposées ; zone vide
+#  ou sans publication : toutes, en prévenant l'app (`zone`).
 #
 #  Ordre = tirage pondéré sans remise (Efraimidis–Spirakis) : clé u^(1/poids)
 #  avec u un aléa propre à (utilisateur, créneau de 6 h, publication).
@@ -34,12 +39,13 @@ from django.utils.dateparse import parse_datetime
 
 from .models import Publication, Abonnement, LigneCommande
 # Helpers de scoring partagés avec le moteur de recommandation des plats.
-from .recommendation import _log_norm
+from .recommendation import _distance_score, _log_norm
 
 # Poids des composantes
 W_ENGAGEMENT = 0.40
 W_FRAICHEUR = 0.30
 W_AFFINITE = 0.30
+W_PROXIMITE = 0.25
 PLANCHER = 0.2   # chance minimale de toute publication d'être mise en avant
 
 # Une publication perd la moitié de son bonus fraîcheur au bout de 3 jours.
@@ -138,13 +144,16 @@ def _annoter_compteurs(qs):
     )
 
 
-def _candidats(avant):
+def _candidats(avant, restaurant_ids=None):
     """Pré-filtre du classement, en version LÉGÈRE : seules les colonnes utiles
     au score (date, restaurant, catégorie du plat, compteurs) — ni objets liés
     ni médias. Les publications complètes ne sont chargées que pour la page
     affichée (cf. classer_publications)."""
     lignes = (
-        _annoter_compteurs(Publication.objects.visibles().filter(created_at__lte=avant))
+        _annoter_compteurs(Publication.objects.visibles().filter(
+            created_at__lte=avant,
+            **({'restaurant_id__in': restaurant_ids} if restaurant_ids is not None else {}),
+        ))
         .order_by('-created_at')
         .values('pk', 'created_at', 'restaurant_id', 'plat__categorie_id', 'n_likes', 'n_commentaires')
         [:MAX_CANDIDATS]
@@ -156,11 +165,18 @@ def _candidats(avant):
     ]
 
 
-def _ordre_classe(user, graine, bucket, avant):
-    """Identifiants de toutes les publications candidates, dans l'ordre du fil."""
-    candidats = _candidats(avant)
+def _ordre_classe(user, graine, bucket, avant, zone=None):
+    """(identifiants de toutes les publications candidates dans l'ordre du fil,
+    état de la zone : 'ok' / 'vide' / 'inconnue')."""
+    etat = 'inconnue' if zone is None or not zone.connue else 'ok'
+    candidats = _candidats(avant, zone.ids) if etat == 'ok' and zone.ids else []
+    if etat == 'ok' and not candidats:
+        etat = 'vide'  # aucun restaurant ou aucune publication près du client
     if not candidats:
-        return []
+        candidats = _candidats(avant)
+    if not candidats:
+        return [], etat
+    position = zone is not None and zone.position
     suivis, categories = _profil_affinite(user)
     max_engagement = max((p.n_likes + 2 * p.n_commentaires for p in candidats), default=0)
     scores = []
@@ -171,18 +187,19 @@ def _ordre_classe(user, graine, bucket, avant):
             + W_ENGAGEMENT * engagement
             + W_FRAICHEUR * _fraicheur(pub.created_at)
             + W_AFFINITE * _affinite(pub, suivis, categories)
+            + (W_PROXIMITE * _distance_score(zone.distance(pub.restaurant_id)) if position else 0.0)
         )
         # Tirage pondéré : clé u^(1/poids), triée par ordre décroissant
         scores.append((pub.pk, _jitter(graine, bucket, pub.pk) ** (1.0 / poids)))
     # Tri déterministe : le pk départage les ex æquo pour garantir la stabilité.
     scores.sort(key=lambda t: (-t[1], -t[0]))
-    return [pk for pk, _ in scores]
+    return [pk for pk, _ in scores], etat
 
 
 # ─── Point d'entrée ──────────────────────────────────────────
 
-def classer_publications(user=None, curseur=None, page=1, taille=10):
-    """Retourne (publications_de_la_page, curseur, a_suivant).
+def classer_publications(user=None, curseur=None, page=1, taille=10, zone=None):
+    """Retourne (publications_de_la_page, curseur, a_suivant, état de la zone).
 
     L'ordre est une fonction pure de (graine utilisateur, bucket, borne de date),
     donc rejouable à l'identique d'une page à l'autre. Il est calculé une fois
@@ -199,11 +216,18 @@ def classer_publications(user=None, curseur=None, page=1, taille=10):
     else:
         graine = 'anonyme'
 
-    cle = 'feed:' + hashlib.sha1(f'{graine}|{getattr(user, "pk", "")}|{bucket}|{avant.isoformat()}'.encode()).hexdigest()
-    ordre = cache.get(cle)
-    if ordre is None:
-        ordre = _ordre_classe(user, graine, bucket, avant)
-        cache.set(cle, ordre, 30 * 60)  # durée de vie d'une session de défilement
+    # La zone fait partie de la clé : un autre lieu = un autre fil
+    signature_zone = ''
+    if zone is not None and zone.connue:
+        position = f'{round(zone.lat, 2)},{round(zone.lon, 2)}' if zone.position else ''
+        signature_zone = f'{position}|{zone.ville}|{",".join(map(str, sorted(zone.ids)))}'
+    cle = 'feed:' + hashlib.sha1(
+        f'{graine}|{getattr(user, "pk", "")}|{bucket}|{avant.isoformat()}|{signature_zone}'.encode()).hexdigest()
+    en_cache = cache.get(cle)
+    if en_cache is None:
+        en_cache = _ordre_classe(user, graine, bucket, avant, zone)
+        cache.set(cle, en_cache, 30 * 60)  # durée de vie d'une session de défilement
+    ordre, etat_zone = en_cache
 
     page = max(1, int(page or 1))
     taille = max(1, min(50, int(taille or 10)))
@@ -220,4 +244,4 @@ def classer_publications(user=None, curseur=None, page=1, taille=10):
             .prefetch_related('medias')
         )
     }
-    return [par_id[i] for i in ids if i in par_id], encoder_curseur(bucket, avant), a_suivant
+    return [par_id[i] for i in ids if i in par_id], encoder_curseur(bucket, avant), a_suivant, etat_zone

@@ -4,7 +4,10 @@
 #  core/recommendation.py, inchangé.)
 #
 #  Objectif produit :
-#    · les plats de la ville de l'utilisateur d'abord ;
+#    · les plats de la zone de l'utilisateur d'abord (sa ville + 15 km
+#      autour de lui, voir core/zone_client.py) ;
+#    · parmi eux, les restaurants les plus proches ont plus de chances de
+#      passer devant (proximité ajoutée au poids, position connue) ;
 #    · un ordre aléatoire, mais qui favorise ce qui se commande et
 #      s'aime le plus ;
 #    · chaque utilisateur voit un ordre différent (et qui évolue) ;
@@ -29,12 +32,13 @@ from django.utils import timezone
 
 from .models import Favori, LigneCommande
 from .models_bannieres import normaliser_ville
-from .recommendation import _log_norm
+from .recommendation import _distance_score, _log_norm
 
 # Poids du score de popularité (0..1)
 W_COMMANDES = 0.6
 W_LIKES = 0.4
 PLANCHER = 0.15          # chance minimale de tout plat, même sans historique
+W_PROXIMITE = 0.5        # restaurant tout proche ≈ autant qu'un plat très populaire
 
 # Nouveautés
 NOUVEAUTE_JOURS = 7
@@ -74,10 +78,11 @@ def _graine(user, ville):
     return f'anonyme:{ville}'
 
 
-def classer_plats(plats, user=None, ville=''):
+def classer_plats(plats, user=None, ville='', zone=None):
     """Ordonne une liste de plats (annotés par annoter_popularite) pour cet
     utilisateur. Fonction pure de (graine, créneau de 6 h) : stable pendant
-    la navigation, renouvelée ensuite."""
+    la navigation, renouvelée ensuite. `zone` (core/zone_client.Zone) : les
+    plats de la zone passent devant, la proximité pèse dans le tirage."""
     plats = list(plats)
     if not plats:
         return plats
@@ -90,8 +95,17 @@ def classer_plats(plats, user=None, ville=''):
     max_cmd = max((getattr(p, '_nb_commandes', 0) for p in plats), default=0)
     max_likes = max((getattr(p, '_nb_likes', 0) for p in plats), default=0)
 
+    avec_zone = zone is not None and zone.connue and not zone.vide
+
     def est_local(p):
+        if avec_zone:
+            return zone.contient(p.restaurant_id)
         return bool(ville_n) and normaliser_ville(p.restaurant.ville) == ville_n
+
+    def proximite(p):
+        if zone is None or not zone.position:
+            return 0.0
+        return _distance_score(zone.distance(p.restaurant_id))
 
     def est_nouveau(p):
         return p.created_at and p.created_at >= limite_nouveau
@@ -102,7 +116,8 @@ def classer_plats(plats, user=None, ville=''):
             W_COMMANDES * _log_norm(getattr(p, '_nb_commandes', 0), max_cmd)
             + W_LIKES * _log_norm(getattr(p, '_nb_likes', 0), max_likes)
         )
-        poids = PLANCHER + popularite + (BONUS_NOUVEAUTE if est_nouveau(p) else 0.0)
+        poids = (PLANCHER + popularite + W_PROXIMITE * proximite(p)
+                 + (BONUS_NOUVEAUTE if est_nouveau(p) else 0.0))
         cle = _alea(graine, bucket, p.pk) ** (1.0 / poids)
         entrees.append((p, cle))
 
@@ -110,7 +125,7 @@ def classer_plats(plats, user=None, ville=''):
     # dans sa ville (un plat neuf d'une autre ville n'a rien à faire en tête).
     candidates = [
         (p, cle) for p, cle in entrees
-        if est_nouveau(p) and (est_local(p) or not ville_n)
+        if est_nouveau(p) and (est_local(p) or not (ville_n or avec_zone))
         and _alea(graine, bucket, p.pk, 'tete') < PROBA_TETE
     ]
     candidates.sort(key=lambda t: (-t[1], -t[0].pk))

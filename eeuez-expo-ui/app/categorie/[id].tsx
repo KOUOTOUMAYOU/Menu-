@@ -11,7 +11,7 @@ import { HeroCategorie, VitrinePlats } from '../../components/VitrinePlats';
 
 export default function CategoryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { categories, plats, dataLoading } = useApp();
+  const { categories, platsZone: plats, dataLoading } = useApp();  // zone du client (ville + 15 km)
   const cat = categories.find(c => c.id === Number(id));
   const items = useMemo(() => (cat ? plats.filter(d => d.categoryId === cat.id) : []), [cat, plats]);
 

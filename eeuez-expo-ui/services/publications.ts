@@ -30,6 +30,7 @@ export interface FeedPage {
   resultats: PublicationDTO[];
   curseur: string;
   aSuivant: boolean;
+  zone: 'ok' | 'vide' | 'inconnue';
 }
 
 /**
@@ -38,16 +39,18 @@ export interface FeedPage {
  * est recalculé et on obtient doublons et trous pendant le défilement.
  */
 export async function fetchFeed(
-  page = 1, curseur?: string, taille = 10,
+  page = 1, curseur?: string, taille = 10, zone: { lat?: number; lon?: number } = {},
 ): Promise<FeedPage> {
+  // Position : publications des restaurants proches / de la ville du client
   const data = await apiGet<FeedPageDTO>('/client/publications/feed', {
-    query: { page, taille, curseur },
+    query: { page, taille, curseur, ...zone },
     auth: true,
   });
   return {
     resultats: (data.resultats ?? []).map(normaliser),
     curseur: data.curseur,
     aSuivant: !!data.a_suivant,
+    zone: data.zone ?? 'ok',
   };
 }
 

@@ -446,12 +446,23 @@ class ClientApiTests(TestCase):
         self.resto.longitude = 9.70
         self.resto.save()
 
+        # Resto de la zone, mais plus loin (≈ 9 km)
+        mid_user = User.objects.create_user(username='mid@test.cm', email='mid@test.cm', password='x', role='restaurant')
+        mid = RestaurantProfile.objects.create(
+            user=mid_user, nom='Resto Bonaberi', adresse='Bonabéri', ville='Bonabéri',
+            is_open=True, is_verified=True, latitude=4.10, longitude=9.63,
+        )
+        Plat.objects.create(restaurant=mid, nom='Plat Bonaberi', prix=3000, is_available=True, is_visible=True)
+
         res = self.api.get('/api/client/recommandations?lat=4.05&lon=9.70')
         self.assertEqual(res.status_code, 200)
         data = res.json()
         self.assertTrue(data['position_utilisee'])
+        self.assertEqual(data['zone'], 'ok')
         noms = [p['nom'] for p in data['plats']]
-        self.assertLess(noms.index('Poulet Test'), noms.index('Plat Lointain'))
+        # Yaoundé (≈ 200 km) n'est pas dans la zone du client ; Bonabéri (< 15 km) oui, derrière le plus proche
+        self.assertNotIn('Plat Lointain', noms)
+        self.assertLess(noms.index('Poulet Test'), noms.index('Plat Bonaberi'))
         # La distance et le score sont exposés
         top = data['plats'][0]
         self.assertIn('score', top)

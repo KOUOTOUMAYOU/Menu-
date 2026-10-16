@@ -51,7 +51,7 @@ def _contexte(request, publications):
 @permission_classes([permissions.AllowAny])
 def feed(request):
     """
-    GET /api/client/publications/feed?page=1&taille=10&curseur=...
+    GET /api/client/publications/feed?page=1&taille=10&curseur=...&lat=&lon=&ville=
     Le curseur fige le classement : il DOIT être renvoyé tel quel pour les
     pages suivantes, sinon doublons et trous pendant le défilement.
     """
@@ -62,14 +62,18 @@ def feed(request):
         page, taille = 1, 10
 
     user = request.user if request.user.is_authenticated else None
-    publications, curseur, a_suivant = classer_publications(
+    from core.zone_client import zone_de_la_requete
+    publications, curseur, a_suivant, etat_zone = classer_publications(
         user=user, curseur=request.GET.get('curseur'), page=page, taille=taille,
+        zone=zone_de_la_requete(request),  # ?lat=&lon=&ville= : restaurants proches / de la ville
     )
     ctx = _contexte(request, publications)
     return Response({
         'resultats': PublicationSerializer(publications, many=True, context=ctx).data,
         'curseur': curseur,
         'a_suivant': a_suivant,
+        # 'ok', 'vide' (rien près du client : publications de partout) ou 'inconnue'
+        'zone': etat_zone,
     })
 
 

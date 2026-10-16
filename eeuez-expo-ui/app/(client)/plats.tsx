@@ -18,6 +18,7 @@ import { DishCardGrid } from '../../components/cards';
 import { animateListChange } from '../../lib/layoutAnimation';
 import Reanimated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { RestoStackList } from '../../components/RestoStackList';
+import { AvisZone } from '../../components/AvisZone';
 import {
   DishFilterModal, DEFAULT_FILTERS, countActiveFilters, type DishFilters,
 } from '../../components/DishFilterModal';
@@ -52,7 +53,7 @@ export default function PlatsScreen() {
   const scrollY = useSharedValue(0);
   const viewH = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler(e => { scrollY.value = e.contentOffset.y; });
-  const { colors, plats, restaurants, categories, dataLoading, restoById, userLoc } = useApp();
+  const { colors, plats, restaurants, platsZone, restosZone, categories, dataLoading, restoById, userLoc } = useApp();
   const router = useRouter();
   const [mode, setMode] = useState<Mode>('plats');
   // Saisie immédiate (champ) vs valeur débouncée (utilisée pour filtrer) :
@@ -106,8 +107,10 @@ export default function PlatsScreen() {
   const platList = useMemo(() => {
     const q = query.trim().toLowerCase();
     const f = dishFilters;
+    // Sans recherche : la zone du client (ville + 15 km). La recherche porte sur tout.
+    const base = q ? plats : platsZone;
 
-    const list = plats.filter(d => {
+    const list = base.filter(d => {
       const okCat = f.categories.length === 0 || (!!d.category && f.categories.includes(d.category));
       const okQuery = !q || d.name.toLowerCase().includes(q) || d.restoName.toLowerCase().includes(q);
       const okPrice = f.maxPrice == null || d.price <= f.maxPrice;
@@ -140,15 +143,15 @@ export default function PlatsScreen() {
       default: break;  // pertinence → ordre d'origine
     }
     return sorted;
-  }, [plats, query, dishFilters, restoById, distFor]);
+  }, [plats, platsZone, query, dishFilters, restoById, distFor]);
 
   const restoList = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return restaurants;
+    if (!q) return restosZone;
     return restaurants.filter(r =>
       r.name.toLowerCase().includes(q) || r.cuisine.toLowerCase().includes(q),
     );
-  }, [restaurants, query]);
+  }, [restaurants, restosZone, query]);
 
   return (
     <ScreenBg>
@@ -184,6 +187,9 @@ export default function PlatsScreen() {
               );
             })}
           </View>
+
+          {/* Aucun restaurant près du client / zone inconnue (hors recherche) */}
+          {!query.trim() && <AvisZone style={{ marginTop: 0, marginBottom: 12 }} />}
 
           {/* Recherche + bouton rond de filtres (plats uniquement) */}
           <View style={styles.searchRow}>
