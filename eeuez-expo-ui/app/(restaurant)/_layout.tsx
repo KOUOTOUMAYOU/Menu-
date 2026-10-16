@@ -5,7 +5,8 @@
 
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Tabs, Redirect } from 'expo-router';
+import { Tabs } from 'expo-router';
+import { useRedirectOnce } from '../../hooks/useRedirectOnce';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LayoutDashboard, ChefHat, ClipboardList, type LucideIcon } from 'lucide-react-native';
 import { Brand, Radius } from '../../constants/theme';
@@ -56,9 +57,9 @@ function BottomNav({ state, navigation }: any) {
 export default function RestaurantLayout() {
   const { user, authReady } = useApp();
 
-  if (authReady && !user) return <Redirect href="/" />;
   // Seuls les comptes restaurant y ont accès
-  if (authReady && user && user.role !== 'restaurant') return <Redirect href="/(client)" />;
+  const dest = !authReady ? null : !user ? '/' : user.role !== 'restaurant' ? '/(client)' : null;
+  if (useRedirectOnce(dest)) return null;
 
   return (
     <Tabs tabBar={props => <BottomNav {...props} />} screenOptions={{ headerShown: false }}>

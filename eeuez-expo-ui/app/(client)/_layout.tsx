@@ -4,7 +4,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, View, Text, StyleSheet, type LayoutChangeEvent } from 'react-native';
-import { Tabs, Redirect } from 'expo-router';
+import { Tabs } from 'expo-router';
+import { useRedirectOnce } from '../../hooks/useRedirectOnce';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   House, UtensilsCrossed, Navigation, ShoppingCart, MessageCircle, User,
@@ -174,7 +175,7 @@ export default function ClientLayout() {
   // de connexion. Sans ce garde, la navigation manuelle depuis le profil
   // pouvait être annulée par l'écran d'accueil, qui relisait un utilisateur
   // pas encore effacé et renvoyait aussitôt dans l'app.
-  if (authReady && !user) return <Redirect href="/" />;
+  if (useRedirectOnce(authReady && !user ? '/' : null)) return null;
 
   return (
     <FlyToCartProvider>

@@ -4,7 +4,8 @@
 
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Tabs, Redirect } from 'expo-router';
+import { Tabs } from 'expo-router';
+import { useRedirectOnce } from '../../hooks/useRedirectOnce';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PackageSearch, Bike, Wallet, User, type LucideIcon } from 'lucide-react-native';
 import { Brand, Radius } from '../../constants/theme';
@@ -54,8 +55,8 @@ function BottomNav({ state, navigation }: any) {
 export default function LivreurLayout() {
   const { user, authReady } = useApp();
 
-  if (authReady && !user) return <Redirect href="/" />;
-  if (authReady && user && user.role !== 'livreur') return <Redirect href="/(client)" />;
+  const dest = !authReady ? null : !user ? '/' : user.role !== 'livreur' ? '/(client)' : null;
+  if (useRedirectOnce(dest)) return null;
 
   return (
     <Tabs tabBar={props => <BottomNav {...props} />} screenOptions={{ headerShown: false }}>
