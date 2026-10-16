@@ -19,6 +19,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
 from core.models import Livraison, AuditLog, Commande
+from core.periodes import bornes_jour
 from core.delivery import (
     est_livreur_independant, prendre_commande_libre, PriseImpossible,
     TransitionInvalide, demarrer_course, recuperer_commande,
@@ -51,10 +52,12 @@ def dashboard(request):
     actives = qs.filter(statut__in=ACTIFS).order_by('created_at')
     historique = qs.filter(statut='livree').order_by('-delivered_at')[:15]
 
-    today = timezone.now().date()
-    livrees_jour = qs.filter(statut='livree', delivered_at__date=today).count()
+    # Intervalle plutôt que __date : cf. core/periodes.py (MySQL prod).
+    debut, fin = bornes_jour(timezone.localdate())
+    livrees_aujourdhui = qs.filter(statut='livree', delivered_at__gte=debut, delivered_at__lt=fin)
+    livrees_jour = livrees_aujourdhui.count()
     gains_jour = 0
-    for liv in qs.filter(statut='livree', delivered_at__date=today).select_related('commande'):
+    for liv in livrees_aujourdhui.select_related('commande'):
         if liv.commande:
             gains_jour += float(liv.commande.part_livreur or 0)
 

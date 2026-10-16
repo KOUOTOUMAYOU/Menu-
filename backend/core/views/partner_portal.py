@@ -12,6 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from core.models import AuditLog, Commande, Partenaire
+from core.periodes import debut_jour
 from core.models_partenaire import APICredential, PLANS, PartenaireWebhookConfig
 from core.partner_emails import email_identifiant_api, email_webhook_configure
 from core.partner_secret_unique import memoriser_secret, recuperer_secret
@@ -71,7 +72,8 @@ def _usage_credentials(partenaire):
 def dashboard(request):
     partenaire = request.partenaire_courant
     debut_mois = timezone.now().date().replace(day=1)
-    commandes_ce_mois = partenaire.commandes.filter(created_at__date__gte=debut_mois)
+    # Intervalle plutôt que __date : cf. core/periodes.py (MySQL prod).
+    commandes_ce_mois = partenaire.commandes.filter(created_at__gte=debut_jour(debut_mois))
     stats = commandes_ce_mois.aggregate(commission=Sum('commission_partenaire'), total=Sum('montant_total'))
     credentials, total_requetes, quota, pourcentage = _usage_credentials(partenaire)
 

@@ -25,6 +25,7 @@ from core.models import (
     GroupeComplement, OptionComplement, ElementInclus, MomentRepas,
 )
 from core import fidelite
+from core.periodes import bornes_jour, bornes_mois, mois_precedent
 from core.delivery import parser_bareme_livraison, remplacer_bareme_livraison
 from core.publications_utils import (
     MAX_MEDIAS_PAR_PUBLICATION, MAX_TAILLE_IMAGE_MO, MAX_TAILLE_VIDEO_MO, creer_medias, valider_medias,
@@ -72,13 +73,15 @@ def _solde_disponible(resto):
 @resto_required
 def dashboard(request):
     resto = request.resto
-    now = timezone.now()
-    today = now.date()
+    today = timezone.localdate()
 
     # Commandes payées uniquement (les paiements mobile money abandonnés n'existent pas).
+    # Intervalles plutôt que __date / __month : cf. core/periodes.py (MySQL prod).
     commandes = resto.commandes.filter(paiement_confirme=True)
-    cmd_jour = commandes.filter(created_at__date=today).count()
-    cmd_mois = commandes.filter(created_at__month=now.month, created_at__year=now.year).count()
+    debut, fin = bornes_jour(today)
+    cmd_jour = commandes.filter(created_at__gte=debut, created_at__lt=fin).count()
+    debut, fin = bornes_mois(today.year, today.month)
+    cmd_mois = commandes.filter(created_at__gte=debut, created_at__lt=fin).count()
     en_attente = commandes.filter(statut='en_attente').count()
     revenus = commandes.filter(statut__in=Commande.STATUTS_FINALISES).aggregate(t=Sum('montant_restaurant'))['t'] or 0
     nb_plats = resto.plats.filter(is_visible=True).count()
@@ -93,7 +96,8 @@ def dashboard(request):
     for i in range(6, -1, -1):
         d = today - timedelta(days=i)
         jours.append(d.strftime('%a %d'))
-        valeurs.append(commandes.filter(created_at__date=d).count())
+        debut, fin = bornes_jour(d)
+        valeurs.append(commandes.filter(created_at__gte=debut, created_at__lt=fin).count())
 
     # Répartition des statuts (doughnut)
     statuts = list(commandes.values('statut').annotate(c=Count('id')))
@@ -607,17 +611,19 @@ def finances(request):
     argent_gele = resto.commandes.filter(statut__in=EN_COURS, paiement_confirme=True) \
         .aggregate(t=Sum('montant_restaurant'))['t'] or 0
     nb_gele = resto.commandes.filter(statut__in=EN_COURS, paiement_confirme=True).count()
-    now = timezone.now()
-    gains_mois = livrees.filter(created_at__month=now.month, created_at__year=now.year) \
+    today = timezone.localdate()
+    debut, fin = bornes_mois(today.year, today.month)
+    gains_mois = livrees.filter(created_at__gte=debut, created_at__lt=fin) \
         .aggregate(t=Sum('montant_restaurant'))['t'] or 0
 
     # Revenus des 6 derniers mois (graphique)
     labels, values = [], []
     for i in range(5, -1, -1):
-        d = (now.replace(day=1) - timedelta(days=30 * i))
-        v = livrees.filter(created_at__month=d.month, created_at__year=d.year) \
+        annee, mois = mois_precedent(today.year, today.month, i)
+        debut, fin = bornes_mois(annee, mois)
+        v = livrees.filter(created_at__gte=debut, created_at__lt=fin) \
             .aggregate(t=Sum('montant_restaurant'))['t'] or 0
-        labels.append(d.strftime('%b'))
+        labels.append(debut.strftime('%b'))
         values.append(int(v))
 
     return render(request, 'resto/finances.html', {

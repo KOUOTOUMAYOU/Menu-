@@ -267,9 +267,12 @@ def statistiques(formulaire, pays='', ville=''):
         .annotate(n=Count('id'), c=Count('id', filter=Q(statut=ReponseCollecte.STATUT_COMPLETE)))
         .order_by('-n')[:12]
     )
-    # Évolution quotidienne
+    # Évolution quotidienne. Jour calculé en Python : `updated_at__date` passe
+    # par CONVERT_TZ, qui renvoie NULL sur un MySQL sans tables de fuseaux
+    # horaires (cas de la prod) → None.isoformat() → erreur 500.
     par_jour = {}
-    for jour, statut in soumissions.values_list('updated_at__date', 'statut'):
+    for maj, statut in soumissions.values_list('updated_at', 'statut'):
+        jour = timezone.localtime(maj).date()
         entree = par_jour.setdefault(jour.isoformat(), {'complete': 0, 'non_interesse': 0})
         entree[statut] += 1
     evolution = [{'jour': j, **v} for j, v in sorted(par_jour.items())]

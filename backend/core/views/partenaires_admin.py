@@ -16,6 +16,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from core.models import AuditLog, DocumentKYB, Partenaire, PartenaireWebhookConfig
+from core.periodes import debut_jour
 from core.models_partenaire import APICredential, PLAN_CHOICES, PLANS
 from core.partner_secret_unique import memoriser_secret, recuperer_secret
 from core.partner_emails import (
@@ -97,7 +98,8 @@ def _marquer_prochaine_etape(etapes):
 def partenaire_detail(request, pk):
     partenaire = get_object_or_404(Partenaire, pk=pk)
     debut_mois = timezone.now().date().replace(day=1)
-    commandes_mois = partenaire.commandes.filter(created_at__date__gte=debut_mois)
+    # Intervalle plutôt que __date : cf. core/periodes.py (MySQL prod).
+    commandes_mois = partenaire.commandes.filter(created_at__gte=debut_jour(debut_mois))
     stats_mois = commandes_mois.aggregate(total=Sum('montant_total'), commission=Sum('commission_partenaire'), n=Count('id'))
     credentials = list(partenaire.credentials.all())
     quota = partenaire.plan_config['quota_requetes_mois']
