@@ -121,8 +121,8 @@ export default function RestoProfile() {
               <Bike size={16} color={Brand.accentLight} strokeWidth={2.3} />
               <Text style={[bodyFont(13, '700'), { color: colors.text }]}>
                 {resto.paliersLivraison.length
-                  ? `Livraison dès ${formatPrice(resto.paliersLivraison[0].prix)} · selon distance`
-                  : `Livraison ${resto.fraisLivraison > 0 ? formatPrice(resto.fraisLivraison) : 'offerte'}`}
+                  ? `Livraison dès ${formatPrice(resto.paliersLivraison[0].prix, resto.devise)} · selon distance`
+                  : `Livraison ${resto.fraisLivraison > 0 ? formatPrice(resto.fraisLivraison, resto.devise) : 'offerte'}`}
               </Text>
             </View>
             <View style={[styles.deliveryPill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -249,6 +249,7 @@ export default function RestoProfile() {
         restaurantId={resto.id}
         restaurantNom={resto.name}
         prix={resto.prixReservation}
+        devise={resto.devise}
         onClose={() => setShowReserve(false)}
         onDone={() => { setShowReserve(false); router.push('/reservations'); }}
       />

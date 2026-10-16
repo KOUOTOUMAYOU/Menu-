@@ -1,0 +1,21 @@
+{# Pays du restaurant (liste fermée) : la devise des prix en découle automatiquement. #}
+<div class="form-group">
+  <label class="form-label">Pays</label>
+  <select name="pays" class="input-field" id="champPays">
+    {% for p in pays_devises %}
+    <option value="{{ p.nom }}" data-devise="{{ p.devise }}" data-symbole="{{ p.symbole }}"
+            {% if p.nom == pays_actuel %}selected{% endif %}>{{ p.nom }} — {{ p.symbole }}{% if p.symbole != p.devise %} ({{ p.devise }}){% endif %}</option>
+    {% endfor %}
+  </select>
+  <small id="champPaysDevise" style="display:block;margin-top:4px;color:var(--text-muted);font-size:.78rem;"></small>
+</div>
+<script>
+(function () {
+  var champ = document.getElementById('champPays'), aide = document.getElementById('champPaysDevise');
+  function maj() {
+    var o = champ.options[champ.selectedIndex];
+    aide.textContent = 'Devise des prix : ' + o.dataset.symbole + ' (' + o.dataset.devise + ') — déduite automatiquement du pays.';
+  }
+  champ.addEventListener('change', maj); maj();
+})();
+</script>

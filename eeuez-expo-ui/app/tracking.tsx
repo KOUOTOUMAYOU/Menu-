@@ -250,7 +250,7 @@ export default function TrackingScreen() {
               <View style={styles.row}>
                 <Receipt size={18} color={Brand.accentLight} strokeWidth={2.3} />
                 <Text style={[displayFont(15.5, '700'), { color: colors.text, flex: 1, marginLeft: 10 }]}>Détail de la commande</Text>
-                <Text style={[displayFont(14.5, '800'), { color: colors.text, marginRight: 8 }]}>{formatPrice(Number(activeOrder.montant_total))}</Text>
+                <Text style={[displayFont(14.5, '800'), { color: colors.text, marginRight: 8 }]}>{formatPrice(Number(activeOrder.montant_total), activeOrder.devise)}</Text>
                 <View style={{ transform: [{ rotate: details ? '180deg' : '0deg' }] }}>
                   <ChevronDown size={18} color={colors.muted} strokeWidth={2.4} />
                 </View>
@@ -262,14 +262,14 @@ export default function TrackingScreen() {
                   <View key={l.id} style={styles.row}>
                     <Text style={[bodyFont(13, '800'), { color: Brand.accentLight, width: 30 }]}>{l.quantite}×</Text>
                     <Text numberOfLines={1} style={[bodyFont(13, '600'), { color: colors.text, flex: 1 }]}>{l.plat_details?.nom ?? 'Plat'}</Text>
-                    <Text style={[bodyFont(13, '700'), { color: colors.muted }]}>{formatPrice(Number(l.prix_unitaire) * l.quantite)}</Text>
+                    <Text style={[bodyFont(13, '700'), { color: colors.muted }]}>{formatPrice(Number(l.prix_unitaire) * l.quantite, activeOrder.devise)}</Text>
                   </View>
                 ))}
                 {!emporter && Number(activeOrder.frais_livraison ?? 0) > 0 && (
                   <View style={styles.row}>
                     <Bike size={14} color={colors.faint} strokeWidth={2.3} style={{ width: 30 }} />
                     <Text style={[bodyFont(13, '600'), { color: colors.muted, flex: 1 }]}>Livraison</Text>
-                    <Text style={[bodyFont(13, '700'), { color: colors.muted }]}>{formatPrice(Number(activeOrder.frais_livraison))}</Text>
+                    <Text style={[bodyFont(13, '700'), { color: colors.muted }]}>{formatPrice(Number(activeOrder.frais_livraison), activeOrder.devise)}</Text>
                   </View>
                 )}
                 <View style={[styles.sep, { backgroundColor: colors.border }]} />

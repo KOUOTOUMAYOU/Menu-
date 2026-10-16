@@ -16,6 +16,7 @@ import { displayFont, bodyFont, PressableScale } from '../../components/ui';
 import { ScreenBg } from '../../components/ScreenBg';
 import { fetchCommandesResto } from '../../services/restoMenu';
 import type { CommandeDTO } from '../../services/dto';
+import { formatPrice } from '../../data/menuData';
 
 // ─── Filtres ─────────────────────────────────────────────────
 const FILTRES = [
@@ -75,7 +76,7 @@ function CommandeCard({ commande }: { commande: CommandeDTO }) {
               {l.plat_details?.nom ?? `Plat #${l.plat}`}
             </Text>
             <Text style={[bodyFont(12, '700'), { color: colors.muted }]}>
-              {parseFloat(l.prix_unitaire).toLocaleString('fr-FR')} F
+              {formatPrice(parseFloat(l.prix_unitaire), commande.devise)}
             </Text>
           </View>
         ))}
@@ -95,7 +96,7 @@ function CommandeCard({ commande }: { commande: CommandeDTO }) {
           )}
         </View>
         <Text style={[displayFont(15, '800'), { color: Brand.accentLight }]}>
-          {parseFloat(commande.montant_total).toLocaleString('fr-FR')} F
+          {formatPrice(parseFloat(commande.montant_total), commande.devise)}
         </Text>
       </View>
     </View>

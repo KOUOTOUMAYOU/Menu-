@@ -13,6 +13,7 @@ import { ScreenBg } from '../../components/ScreenBg';
 import { PressableScale, displayFont, bodyFont } from '../../components/ui';
 import { fetchLivreurProfile } from '../../services/livreur';
 import type { UserDTO } from '../../services/dto';
+import { formatPrice } from '../../data/menuData';
 
 export default function GainsScreen() {
   const { colors, user } = useApp();
@@ -51,7 +52,7 @@ export default function GainsScreen() {
             <View style={styles.row}><Wallet size={18} color={Brand.green} strokeWidth={2.3} />
               <Text style={[bodyFont(13, '700'), { color: Brand.green }]}>Solde à verser</Text>
             </View>
-            <Text style={[displayFont(34, '800'), { color: colors.text, marginTop: 6 }]}>{Math.round(solde)} F</Text>
+            <Text style={[displayFont(34, '800'), { color: colors.text, marginTop: 6 }]}>{formatPrice(Math.round(solde))}</Text>
             <Text style={[bodyFont(12, '500'), { color: colors.muted, marginTop: 4 }]}>
               Versé automatiquement sur votre compte Mobile Money dès qu'il atteint le seuil.
             </Text>
@@ -70,7 +71,7 @@ export default function GainsScreen() {
           <View style={styles.statRow}>
             <View style={[styles.stat, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <TrendingUp size={16} color={Brand.accentLight} />
-              <Text style={[displayFont(18, '800'), { color: colors.text, marginTop: 6 }]}>{Math.round(total)} F</Text>
+              <Text style={[displayFont(18, '800'), { color: colors.text, marginTop: 6 }]}>{formatPrice(Math.round(total))}</Text>
               <Text style={[bodyFont(11.5, '500'), { color: colors.faint }]}>Gagné au total</Text>
             </View>
             <View style={[styles.stat, { backgroundColor: colors.surface, borderColor: colors.border }]}>

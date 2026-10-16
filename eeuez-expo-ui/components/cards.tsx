@@ -14,7 +14,8 @@ import { Heart, Flame, Star, Plus, Minus, ChevronRight, MapPin } from 'lucide-re
 import { Brand, Radius, KenteColors, cardShadow } from '../constants/theme';
 import { useApp, cleLigne } from '../context/AppContext';
 import { useFlyToCart } from '../context/FlyToCartContext';
-import { formatPrice, formatKm, type Category, type Dish, type Resto } from '../data/menuData';
+import { formatPrice, formatKm, MESSAGE_DEVISE_PANIER, type Category, type Dish, type Resto } from '../data/menuData';
+import { useToast } from '../context/ToastContext';
 import { Image as ExpoImage } from 'expo-image';
 import { PressableScale, DishTile, FadeSlideIn, KenteStripe, displayFont, bodyFont } from './ui';
 import { animateListChange } from '../lib/layoutAnimation';
@@ -168,7 +169,7 @@ export function DishCardWide({ dish, scrollX, index = 0, shine = false }: {
             <Text numberOfLines={1} style={[bodyFont(11.5, '600'), s.meta, { flex: 1 }]}> · {dish.restoName}</Text>
           </View>
           <View style={s.foot}>
-            <Text numberOfLines={1} adjustsFontSizeToFit style={[displayFont(16, '800'), s.price]}>{formatPrice(dish.price)}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[displayFont(16, '800'), s.price]}>{formatPrice(dish.price, dish.devise)}</Text>
             <AddButton dishId={dish.id} />
           </View>
         </View>
@@ -236,7 +237,7 @@ export function DishCardGrid({ dish }: { dish: Dish }) {
           <Text numberOfLines={2} style={[displayFont(15, '800'), s.name, { lineHeight: 18 }]}>{dish.name}</Text>
           <Text numberOfLines={1} style={[bodyFont(11, '600'), s.meta, { marginTop: 3 }]}>{dish.restoName}</Text>
           <View style={s.foot}>
-            <Text numberOfLines={1} adjustsFontSizeToFit style={[displayFont(14.5, '800'), s.price]}>{formatPrice(dish.price)}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[displayFont(14.5, '800'), s.price]}>{formatPrice(dish.price, dish.devise)}</Text>
             <AddButton dishId={dish.id} />
           </View>
         </View>
@@ -248,6 +249,7 @@ export function DishCardGrid({ dish }: { dish: Dish }) {
 // ─── Bouton « + » ajouter au panier (pop + coche éphémère) ───
 export function AddButton({ dishId }: { dishId: number }) {
   const { addToCart, dishById, restoById, cart, cartInc, cartDec } = useApp();
+  const toast = useToast();
   const router = useRouter();
   const pop = useRef(new Animated.Value(1)).current;
   const anchor = useRef<View>(null);
@@ -285,7 +287,10 @@ export function AddButton({ dishId }: { dishId: number }) {
       router.push(`/dish/${dishId}`);
       return;
     }
-    addToCart(dishId, 1);
+    if (!addToCart(dishId, 1)) {
+      toast.error(MESSAGE_DEVISE_PANIER);
+      return;
+    }
     animatePop();
     launch();
   };

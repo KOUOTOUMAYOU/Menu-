@@ -17,7 +17,7 @@ import {
 } from 'lucide-react-native';
 import { Brand, Radius, glow } from '../../constants/theme';
 import { useApp } from '../../context/AppContext';
-import { formatPrice, mapPlat, type Dish } from '../../data/menuData';
+import { formatPrice, mapPlat, MESSAGE_DEVISE_PANIER, type Dish } from '../../data/menuData';
 import { fetchPlat, ratePlat, openConversation } from '../../services/menu';
 import { useToast } from '../../context/ToastContext';
 import { KenteStripe, PressableScale, Loader, displayFont, bodyFont } from '../../components/ui';
@@ -54,7 +54,7 @@ function GalleryDot({ active }: { active: boolean }) {
 }
 
 export default function DishDetail() {
-  const { colors, likes, toggleLike, addToCart, dishById, restoById, user } = useApp();
+  const { colors, likes, toggleLike, addToCart, cartDevise, dishById, restoById, user } = useApp();
   const toast = useToast();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -142,6 +142,10 @@ export default function DishDetail() {
       );
       return;
     }
+    if (cartDevise && dish.devise !== cartDevise) {
+      Alert.alert('Panier d’un autre pays', MESSAGE_DEVISE_PANIER);
+      return;
+    }
     // Petit pop de confirmation avant de rejoindre le panier
     Animated.sequence([
       Animated.spring(addPop, { toValue: 0.92, useNativeDriver: true, speed: 50, bounciness: 0 }),
@@ -214,14 +218,14 @@ export default function DishDetail() {
         <View style={{ padding: 20 }}>
           <View style={styles.titleRow}>
             <Text style={[displayFont(25, '800'), { color: colors.text, flex: 1 }]}>{dish.name}</Text>
-            <Text style={[displayFont(22, '800'), { color: Brand.accentLight }]}>{formatPrice(dish.price)}</Text>
+            <Text style={[displayFont(22, '800'), { color: Brand.accentLight }]}>{formatPrice(dish.price, dish.devise)}</Text>
           </View>
 
           {/* Livraison — frais fixés par le restaurant pour ce plat */}
           <View style={styles.deliveryRow}>
             <Bike size={15} color={Brand.accentLight} strokeWidth={2.3} />
             <Text style={[bodyFont(12.5, '600'), { color: colors.muted }]}>
-              Livraison {dish.fraisLivraison > 0 ? formatPrice(dish.fraisLivraison) : 'offerte'}
+              Livraison {dish.fraisLivraison > 0 ? formatPrice(dish.fraisLivraison, dish.devise) : 'offerte'}
             </Text>
             {resto && (
               <>
@@ -266,6 +270,7 @@ export default function DishDetail() {
               inclus={dish.elementsInclus}
               choix={choix}
               onChange={setChoix}
+              devise={dish.devise}
             />
           )}
 
@@ -347,7 +352,7 @@ export default function DishDetail() {
               {/* Le montant inclut les suppléments : le client voit tout de
                   suite ce que son choix change au prix. */}
               <Text style={[bodyFont(15, '800'), { color: '#fff' }]}>
-                Ajouter · {formatPrice((dish.price + supplement) * qty)}
+                Ajouter · {formatPrice((dish.price + supplement) * qty, dish.devise)}
               </Text>
             </LinearGradient>
           </PressableScale>

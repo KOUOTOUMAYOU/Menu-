@@ -16,7 +16,7 @@
     <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></div>
     <div class="kpi-value" data-count="{{ solde }}" data-suffix=" F">0</div>
     <div class="kpi-label">Solde disponible</div>
-    <div class="kpi-sub">{% if gains_especes %}Hors {{ gains_especes }} F payés en espèces (déjà reçus){% else %}Retirable dès maintenant{% endif %}</div>
+    <div class="kpi-sub">{% if gains_especes %}Hors {{ gains_especes }} {{ resto.devise_symbole }} payés en espèces (déjà reçus){% else %}Retirable dès maintenant{% endif %}</div>
   </div>
   <div class="kpi-card" style="--kpi-color:var(--accent-amber);--kpi-bg:var(--accent-amber-dim);--kpi-glow:var(--glow-amber);">
     <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
@@ -48,7 +48,7 @@
   <!-- Graphique revenus -->
   <div class="chart-card anim-fade-up">
     <div class="chart-card-header">
-      <div><div class="chart-title">Évolution des revenus</div><div class="chart-subtitle">6 derniers mois (FCFA)</div></div>
+      <div><div class="chart-title">Évolution des revenus</div><div class="chart-subtitle">6 derniers mois ({{ resto.devise_symbole }})</div></div>
     </div>
     <div class="chart-container" style="height:240px;"><canvas id="revenusChart"></canvas></div>
   </div>
@@ -62,7 +62,7 @@
     <form method="post" style="display:flex;flex-direction:column;gap:14px;">
       {% csrf_token %}
       <div class="form-group" style="margin:0;">
-        <label class="form-label">Montant (F) — max {{ solde }} F</label>
+        <label class="form-label">Montant ({{ resto.devise_symbole }}) — max {{ solde }} {{ resto.devise_symbole }}</label>
         <input type="number" name="montant" class="input-field" required min="1000" max="{{ solde }}" step="500" placeholder="Ex : 25 000">
       </div>
       <p style="margin:0;font-size:0.85rem;color:var(--text-muted);">
@@ -73,7 +73,7 @@
         Compte modifié récemment : retraits possibles à partir du {{ retraits_suspendus_jusqua|date:'d/m à H:i' }}.
       </p>
       {% endif %}
-      <button type="submit" class="btn btn-primary" {% if solde < 1000 or retraits_suspendus_jusqua %}disabled title="{% if retraits_suspendus_jusqua %}Retraits suspendus après changement de compte{% else %}Solde insuffisant (min. 1 000 F){% endif %}"{% endif %}>
+      <button type="submit" class="btn btn-primary" {% if solde < 1000 or retraits_suspendus_jusqua %}disabled title="{% if retraits_suspendus_jusqua %}Retraits suspendus après changement de compte{% else %}Solde insuffisant (min. 1 000 {{ resto.devise_symbole }}){% endif %}"{% endif %}>
         Demander le retrait
       </button>
     </form>
@@ -123,7 +123,7 @@
         {% for r in retraits %}
         <tr>
           <td style="font-size:0.82rem;">{{ r.created_at|date:'d M Y · H:i' }}</td>
-          <td style="font-weight:700;">{{ r.montant }} F</td>
+          <td style="font-weight:700;">{{ r.montant }} {{ resto.devise_symbole }}</td>
           <td style="font-size:0.82rem;">{{ r.libelle_mode }}</td>
           <td><span class="badge badge-{{ r.statut }}">{{ r.get_statut_display }}</span></td>
         </tr>
@@ -146,8 +146,8 @@
         <tr>
           <td>#{{ c.pk }}</td>
           <td style="font-size:0.82rem;">{{ c.created_at|date:'d M · H:i' }}</td>
-          <td>{{ c.montant_total }} F</td>
-          <td style="color:var(--accent-green);font-weight:700;">+{{ c.montant_restaurant }} F</td>
+          <td>{{ c.montant_total }} {{ resto.devise_symbole }}</td>
+          <td style="color:var(--accent-green);font-weight:700;">+{{ c.montant_restaurant }} {{ resto.devise_symbole }}</td>
         </tr>
         {% empty %}
         <tr><td colspan="4" style="color:var(--text-muted);padding:30px;text-align:center;">Aucune commande livrée.</td></tr>
@@ -162,7 +162,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   MENU.createLineChart('revenusChart', {{ chart_labels|safe }}, [
-    { label: 'Revenus (F)', data: {{ chart_values|safe }}, color: '#38A169' },
+    { label: 'Revenus ({{ resto.devise_symbole }})', data: {{ chart_values|safe }}, color: '#38A169' },
   ]);
 });
 </script>

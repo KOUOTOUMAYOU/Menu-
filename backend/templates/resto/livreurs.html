@@ -65,7 +65,7 @@
           {% if l.en_cours %}<span class="badge badge-blue">{{ l.en_cours }} mission{{ l.en_cours|pluralize }}</span>
           {% else %}<span style="color:var(--text-muted);">Disponible</span>{% endif %}
         </td>
-        <td style="color:var(--accent-green);font-weight:600;">{{ l.gain_total }} F</td>
+        <td style="color:var(--accent-green);font-weight:600;">{{ l.gain_total }} {{ resto.devise_symbole }}</td>
         <td>
           {% if l.is_active %}<span class="badge badge-green">Actif</span>
           {% else %}<span class="badge badge-red">Suspendu</span>{% endif %}

@@ -270,7 +270,7 @@ export default function ProfilScreen() {
                       </DishTile>
                       <View style={{ padding: 10 }}>
                         <Text numberOfLines={1} style={[displayFont(13, '700'), { color: colors.text }]}>{d.name}</Text>
-                        <Text style={[displayFont(12.5, '800'), { color: Brand.accentLight, marginTop: 2 }]}>{formatPrice(d.price)}</Text>
+                        <Text style={[displayFont(12.5, '800'), { color: Brand.accentLight, marginTop: 2 }]}>{formatPrice(d.price, d.devise)}</Text>
                       </View>
                     </View>
                   </PressableScale>

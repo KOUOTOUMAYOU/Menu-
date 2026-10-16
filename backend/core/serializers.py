@@ -95,7 +95,7 @@ class RestaurantProfileSerializer(serializers.ModelSerializer):
             'logo', 'cover_image', 'is_open', 'note_moyenne', 'temps_livraison_moyen',
             'frais_livraison', 'paliers_livraison', 'prix_reservation', 'nombre_plats',
             'nombre_abonnes', 'is_following', 'plat_du_jour',
-            'reservations_actives', 'plats_a_emporter_actifs', 'livraison_active',
+            'reservations_actives', 'plats_a_emporter_actifs', 'livraison_active', 'devise',
         ]
 
     # Les valeurs « _… » sont posées par precharger_restaurants (anti N+1) ;
@@ -144,6 +144,8 @@ class PlatSerializer(serializers.ModelSerializer):
     prix_client = serializers.SerializerMethodField()
     est_favori = serializers.SerializerMethodField()
     moments = serializers.SerializerMethodField()
+    # Devise du restaurant : tous les prix du plat y sont exprimés (sans conversion)
+    devise = serializers.CharField(source='restaurant.devise', read_only=True, default='XAF')
 
     class Meta:
         model = Plat
@@ -153,7 +155,7 @@ class PlatSerializer(serializers.ModelSerializer):
             'nom', 'description', 'prix', 'prix_client', 'frais_livraison', 'image', 'images', 'flou',
             'groupes_complements', 'elements_inclus', 'is_available', 'is_popular',
             'allergies', 'ingredients', 'composition', 'note', 'nombre_notes', 'ma_note',
-            'nombre_commandes', 'nombre_likes', 'est_favori', 'moments', 'created_at',
+            'nombre_commandes', 'nombre_likes', 'est_favori', 'moments', 'created_at', 'devise',
         ]
         read_only_fields = ['restaurant']
 
@@ -304,7 +306,7 @@ class CommandeSerializer(serializers.ModelSerializer):
             'statut', 'livraison_statut', 'montant_total', 'frais_livraison',
             'part_livreur', 'adresse_livraison', 'emporter', 'code_retrait',
             'notes', 'delai_estime', 'created_at', 'lignes', 'paiement_confirme',
-            'suivi', 'points_utilises', 'reduction_points',
+            'suivi', 'points_utilises', 'reduction_points', 'devise',
         ]
         # Sortie uniquement : une commande n'est jamais écrite via ce
         # serializer (création dans checkout_groupe, paiement via webhook).
@@ -416,7 +418,14 @@ class CommandeGroupeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = CommandeGroupe
-        fields = ['id', 'montant_total', 'paiement_confirme', 'paiement_statut', 'commandes', 'created_at']
+        fields = ['id', 'montant_total', 'devise', 'paiement_confirme', 'paiement_statut', 'commandes', 'created_at']
+
+    devise = serializers.SerializerMethodField()
+
+    def get_devise(self, obj):
+        # Un panier n'a qu'une devise (checkout_groupe refuse le mélange)
+        premiere = obj.commandes.first()
+        return premiere.devise if premiere else 'XAF'
 
     def get_paiement_statut(self, obj):
         paiement = getattr(obj, 'paiement', None)
@@ -438,7 +447,7 @@ class MissionPoolSerializer(serializers.ModelSerializer):
         model = Commande
         fields = [
             'id', 'restaurant', 'zone_livraison', 'montant_total',
-            'frais_livraison', 'part_livreur', 'nb_articles', 'created_at',
+            'frais_livraison', 'part_livreur', 'nb_articles', 'created_at', 'devise',
         ]
 
     def get_restaurant(self, obj):
@@ -504,14 +513,15 @@ class RestaurantMediaSerializer(serializers.ModelSerializer):
 
 class ReservationSerializer(serializers.ModelSerializer):
     restaurant_nom = serializers.SerializerMethodField()
+    devise = serializers.CharField(source='restaurant.devise', read_only=True, default='XAF')
 
     class Meta:
         model = Reservation
         fields = [
             'id', 'restaurant', 'restaurant_nom', 'nom', 'date_reservation',
-            'nombre_personnes', 'statut', 'prix', 'code', 'notes', 'created_at',
+            'nombre_personnes', 'statut', 'prix', 'code', 'notes', 'created_at', 'devise',
         ]
-        read_only_fields = ['statut', 'prix', 'code', 'restaurant_nom']
+        read_only_fields = ['statut', 'prix', 'code', 'restaurant_nom', 'devise']
 
     def get_restaurant_nom(self, obj):
         return obj.restaurant.nom if obj.restaurant else None

@@ -26,6 +26,7 @@ import {
 import type { CourseDTO, GeoPointDTO } from '../../services/dto';
 import { friendlyMessage } from '../../services/errors';
 import { useTempsReel } from '../../lib/tempsReel';
+import { formatPrice } from '../../data/menuData';
 
 export default function MissionDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -195,7 +196,7 @@ export default function MissionDetailScreen() {
           {/* Gain */}
           <View style={[s.card, { backgroundColor: colors.surface, borderColor: colors.border, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
             <Text style={[bodyFont(13, '600'), { color: colors.muted }]}>Votre gain sur cette course</Text>
-            <Text style={[displayFont(18, '800'), { color: Brand.green }]}>+{Math.round(Number(course.part_livreur || 0))} F</Text>
+            <Text style={[displayFont(18, '800'), { color: Brand.green }]}>+{formatPrice(Math.round(Number(course.part_livreur || 0)), course.devise)}</Text>
           </View>
 
           {/* QR / code — dès la récupération */}

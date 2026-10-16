@@ -25,6 +25,8 @@ interface Props {
   restaurantId: number;
   restaurantNom: string;
   prix: number;
+  /** Devise du restaurant. */
+  devise?: string;
   onClose: () => void;
   onDone: () => void;
 }
@@ -38,7 +40,7 @@ function defaultWhen(): Date {
   return d;
 }
 
-export function ReservationModal({ visible, restaurantId, restaurantNom, prix, onClose, onDone }: Props) {
+export function ReservationModal({ visible, restaurantId, restaurantNom, prix, devise, onClose, onDone }: Props) {
   const { colors, user } = useApp();
   const { height: winHeight } = useWindowDimensions();
   // Modal plein écran pilotée à la main (au lieu du `animationType="slide"`
@@ -119,7 +121,7 @@ export function ReservationModal({ visible, restaurantId, restaurantNom, prix, o
               <View style={[styles.priceBox, { backgroundColor: Brand.accent + '12', borderColor: Brand.accent + '44' }]}>
                 <Text style={[bodyFont(13, '600'), { color: colors.muted }]}>Prix de la réservation</Text>
                 <Text style={[displayFont(18, '800'), { color: prix > 0 ? Brand.accentLight : '#8fd6a8' }]}>
-                  {prix > 0 ? formatPrice(prix) : 'Gratuit'}
+                  {prix > 0 ? formatPrice(prix, devise) : 'Gratuit'}
                 </Text>
               </View>
               <Text style={[bodyFont(12, '500'), { color: colors.faint, marginTop: 8, lineHeight: 17 }]}>

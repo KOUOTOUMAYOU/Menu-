@@ -67,10 +67,7 @@
         <label class="form-label">Ville *</label>
         <input type="text" name="ville" class="input-field" placeholder="Yaoundé" required>
       </div>
-      <div class="form-group">
-        <label class="form-label">Pays</label>
-        <input type="text" name="pays" class="input-field" value="Cameroun">
-      </div>
+      {% include 'partials/champ_pays_devise.html' with pays_actuel='Cameroun' %}
       <div class="coords-grid">
         <div class="form-group">
           <label class="form-label">Latitude</label>

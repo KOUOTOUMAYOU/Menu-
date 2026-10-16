@@ -942,7 +942,7 @@ section{position:relative;overflow:hidden}
               {% endif %}
             </div>
             <div class="dish-footer">
-              <div class="dish-price">{{ plat.prix|floatformat:0 }} FCFA</div>
+              <div class="dish-price">{{ plat.prix|floatformat:0 }} {{ plat.restaurant.devise_symbole }}</div>
               <button class="dish-add">
                 <svg viewBox="0 0 24 24" fill="none" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
               </button>

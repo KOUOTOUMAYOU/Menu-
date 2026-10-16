@@ -29,7 +29,7 @@
   {% csrf_token %}
   <input type="hidden" name="form" value="prix">
   <div class="form-group" style="margin:0;">
-    <label class="form-label">Prix d'une réservation (FCFA)</label>
+    <label class="form-label">Prix d'une réservation ({{ resto.devise_symbole }})</label>
     <input type="number" name="prix_reservation" class="input-field" min="0" step="500" value="{{ resto.prix_reservation|floatformat:0 }}" style="max-width:220px;">
   </div>
   <button type="submit" class="btn btn-primary">Enregistrer le prix</button>
@@ -50,7 +50,7 @@
         <td style="font-weight:600;">{{ r.nom }}</td>
         <td style="font-size:0.85rem;">{{ r.date_reservation|date:'d M Y · H:i' }}</td>
         <td>{{ r.nombre_personnes }}</td>
-        <td style="font-weight:700;color:var(--accent-green);">{{ r.prix|floatformat:0 }} F</td>
+        <td style="font-weight:700;color:var(--accent-green);">{{ r.prix|floatformat:0 }} {{ resto.devise_symbole }}</td>
         <td><span class="badge badge-{{ r.statut }}">{{ r.get_statut_display }}</span></td>
         <td style="font-family:monospace;">{{ r.code|default:'—' }}</td>
         <td>

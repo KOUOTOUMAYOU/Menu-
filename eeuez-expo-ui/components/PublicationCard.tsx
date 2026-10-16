@@ -460,7 +460,7 @@ export function PublicationCard({ publication: pub, onOpenComments, actif = true
             >
               <UtensilsCrossed size={14} color="#fff" strokeWidth={2.5} />
               <Text style={[bodyFont(12.5, '800'), { color: '#fff' }]}>
-                {formatPrice(pub.plat_details.prix)}
+                {formatPrice(pub.plat_details.prix, pub.plat_details.devise)}
               </Text>
             </LinearGradient>
           </PressableScale>

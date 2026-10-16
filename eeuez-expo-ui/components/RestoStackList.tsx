@@ -138,7 +138,7 @@ function RestoNotifCard({ resto, onPress }: { resto: Resto; onPress: () => void 
             </View>
             <View style={[styles.pill, { backgroundColor: 'rgba(31,138,76,0.14)' }]}>
               <Bike size={11.5} color={Brand.green} strokeWidth={2.4} />
-              <Text style={[bodyFont(11, '800'), { color: Brand.green }]}>{gratuit ? 'Gratuit' : formatPrice(resto.fraisLivraison)}</Text>
+              <Text style={[bodyFont(11, '800'), { color: Brand.green }]}>{gratuit ? 'Gratuit' : formatPrice(resto.fraisLivraison, resto.devise)}</Text>
             </View>
             {resto.distanceKm != null && (
               <View style={[styles.row, { gap: 2 }]}>

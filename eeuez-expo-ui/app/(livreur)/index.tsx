@@ -16,6 +16,7 @@ import { fetchPool, acceptMission } from '../../services/livreur';
 import type { MissionPoolDTO } from '../../services/dto';
 import { friendlyMessage } from '../../services/errors';
 import { useTempsReel } from '../../lib/tempsReel';
+import { formatPrice } from '../../data/menuData';
 
 export default function MissionsScreen() {
   const { colors, user } = useApp();
@@ -115,7 +116,7 @@ export default function MissionsScreen() {
                   <View style={styles.row}>
                     <Banknote size={16} color={Brand.green} strokeWidth={2.2} />
                     <Text style={[displayFont(16, '800'), { color: Brand.green }]}>
-                      +{Math.round(Number(m.part_livreur))} F
+                      +{formatPrice(Math.round(Number(m.part_livreur)), m.devise)}
                     </Text>
                     <Text style={[bodyFont(11.5, '500'), { color: colors.faint }]}>
                       · {m.nb_articles} article{m.nb_articles > 1 ? 's' : ''}

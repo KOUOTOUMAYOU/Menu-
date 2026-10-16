@@ -162,7 +162,10 @@ def restaurant_create(request):
                 messages.success(request, f'Restaurant "{nom}" créé avec succès.')
             return redirect('core:restaurant_detail', pk=profile.pk)
 
-    return render(request, 'admin_panel/restaurants/create.html', {'active_page': 'restaurants'})
+    from core.devises import choix_pays
+    return render(request, 'admin_panel/restaurants/create.html', {
+        'active_page': 'restaurants', 'pays_devises': choix_pays(),
+    })
 
 
 @admin_required
@@ -194,8 +197,13 @@ def restaurant_edit(request, pk):
         messages.success(request, 'Restaurant mis à jour.')
         return redirect('core:restaurant_detail', pk=pk)
 
+    from core.devises import choix_pays
+    from core.pays import PAYS
+    from core.paiements.routeur import pays_code_de
     return render(request, 'admin_panel/restaurants/edit.html', {
-        'restaurant': restaurant, 'active_page': 'restaurants'
+        'restaurant': restaurant, 'active_page': 'restaurants', 'pays_devises': choix_pays(),
+        # Pays saisi librement autrefois (« cameroun », « Cote d'ivoire »…) → nom de la liste
+        'pays_actuel': dict(PAYS).get(pays_code_de(restaurant.pays), restaurant.pays),
     })
 
 

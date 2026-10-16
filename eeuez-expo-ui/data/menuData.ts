@@ -37,6 +37,8 @@ export interface Resto {
   longitude: number | null;
   /** Adresse lisible, affichée sous la carte de la fiche restaurant. */
   adresse?: string | null;
+  /** Devise (ISO 4217) de tous les prix du restaurant — XAF, XOF… */
+  devise: string;
   /** Frais de livraison de repli (barème absent / distance inconnue). */
   fraisLivraison: number;
   /** Barème par distance, trié par km croissant. Vide = tarif unique. */
@@ -79,6 +81,8 @@ export interface Dish {
   restoId: number;
   restoName: string;
   price: number;
+  /** Devise du restaurant (ISO 4217) : le prix y est exprimé, sans conversion. */
+  devise: string;
   icon: LucideIcon;
   grad: Gradient;
   rating: string;
@@ -175,8 +179,28 @@ function iconForCategory(nom: string): LucideIcon {
 }
 
 // ─── Formatage ───────────────────────────────────────────────
-export const formatPrice = (n: number): string =>
-  n.toLocaleString('fr-FR').replace(/[  ]/g, ' ') + ' F';
+/** Devise par défaut (Cameroun) : réponses d'un serveur antérieur aux devises. */
+export const DEVISE_DEFAUT = 'XAF';
+
+// Symbole court affiché après un prix. Franc CFA (XAF / XOF) : « F », comme
+// jusqu'ici. Les prix sont toujours dans la devise du restaurant, sans conversion.
+const SYMBOLES: Record<string, string> = {
+  XAF: 'F', XOF: 'F', CDF: 'FC', GNF: 'FG', GHS: 'GH₵', NGN: '₦', KES: 'KSh',
+  RWF: 'FRw', UGX: 'USh', TZS: 'TSh', ZMW: 'K', MWK: 'MK', SLE: 'Le',
+};
+
+export function symboleDevise(devise?: string | null): string {
+  const code = (devise || DEVISE_DEFAUT).toUpperCase();
+  return SYMBOLES[code] ?? code;
+}
+
+/** Affiché quand on ajoute au panier un plat d'un pays (d'une devise) différent. */
+export const MESSAGE_DEVISE_PANIER =
+  'Votre panier contient déjà des plats d’un autre pays (autre devise). Terminez ou videz ce panier avant d’ajouter ce plat.';
+
+/** « 4 500 F » (franc CFA) ou « 120 GH₵ » : `devise` = code ISO du restaurant. */
+export const formatPrice = (n: number, devise?: string | null): string =>
+  n.toLocaleString('fr-FR').replace(/[  ]/g, ' ') + ' ' + symboleDevise(devise);
 
 export function formatCount(n: number): string {
   if (n >= 1000) return (n / 1000).toFixed(1).replace('.0', '') + 'k';
@@ -221,6 +245,7 @@ export function mapResto(d: RestoDTO): Resto {
     longitude: d.longitude != null ? Number(d.longitude) : null,
     // « adresse, ville » quand les deux existent, sinon celui qui est renseigné.
     adresse: [d.adresse, d.ville].filter(Boolean).join(', ') || null,
+    devise: d.devise || DEVISE_DEFAUT,
     fraisLivraison: Number(d.frais_livraison ?? 0),
     paliersLivraison: (d.paliers_livraison ?? [])
       .map(p => ({ km: Number(p.jusqu_a_km), prix: Number(p.prix) }))
@@ -251,6 +276,7 @@ export function mapPlat(d: PlatDTO): Dish {
     restoName: d.restaurant_nom || '',
     // Prix payé par le client = prix de base majoré du pourcentage plateforme
     price: Number(d.prix_client ?? d.prix),
+    devise: d.devise || DEVISE_DEFAUT,
     icon: iconForPlat(d.nom, d.categorie_nom),
     grad: gradForId(d.categorie ?? d.id),
     rating: d.note ? String(d.note) : '—',

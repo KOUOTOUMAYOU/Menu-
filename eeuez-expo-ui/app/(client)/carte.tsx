@@ -142,7 +142,7 @@ export default function CarteScreen() {
                 <Text style={[bodyFont(10, '800'), { color: Brand.yellow, letterSpacing: 0.8 }]}>PLAT DU JOUR</Text>
                 <Text numberOfLines={1} style={[displayFont(14.5, '700'), { color: colors.text, marginTop: 2 }]}>{selDish.name}</Text>
               </View>
-              <Text style={[displayFont(15, '800'), { color: Brand.accentLight }]}>{formatPrice(selDish.price)}</Text>
+              <Text style={[displayFont(15, '800'), { color: Brand.accentLight }]}>{formatPrice(selDish.price, selDish.devise)}</Text>
             </View>
           )}
 

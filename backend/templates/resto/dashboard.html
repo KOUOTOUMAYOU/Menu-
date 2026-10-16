@@ -92,7 +92,7 @@
         {% for p in top_plats %}
         <tr>
           <td style="font-weight:600;">{{ p.nom }}</td>
-          <td>{{ p.prix }} F</td>
+          <td>{{ p.prix }} {{ resto.devise_symbole }}</td>
           <td>{{ p.vol|default:0 }}</td>
           <td>❤ {{ p.likes }}</td>
         </tr>
@@ -113,7 +113,7 @@
         <tr>
           <td>#{{ c.pk }}</td>
           <td>{{ c.client.get_full_name|default:c.client.username|default:'—' }}</td>
-          <td>{{ c.montant_total }} F</td>
+          <td>{{ c.montant_total }} {{ resto.devise_symbole }}</td>
           <td><span class="badge badge-{{ c.statut }}">{{ c.get_statut_display }}</span></td>
         </tr>
         {% empty %}<tr><td colspan="4" style="color:var(--text-muted);">Aucune commande pour l'instant.</td></tr>{% endfor %}

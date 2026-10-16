@@ -285,7 +285,7 @@ function VitrineCard({ dish, width, distance }: { dish: Dish; width: number; dis
         <View style={{ padding: 11 }}>
           <Text numberOfLines={1} style={[displayFont(14.5, '700'), { color: colors.text }]}>{dish.name}</Text>
           <View style={[styles.row, { justifyContent: 'space-between', marginTop: 4 }]}>
-            <Text style={[displayFont(15.5, '800'), { color: colors.text }]}>{formatPrice(dish.price)}</Text>
+            <Text style={[displayFont(15.5, '800'), { color: colors.text }]}>{formatPrice(dish.price, dish.devise)}</Text>
             <View style={[styles.row, { gap: 3 }]}>
               <Star size={11} color={Brand.yellow} fill={Brand.yellow} strokeWidth={0} />
               <Text style={[bodyFont(11, '700'), { color: colors.muted }]}>{dish.rating}</Text>
@@ -301,7 +301,7 @@ function VitrineCard({ dish, width, distance }: { dish: Dish; width: number; dis
             <View style={styles.fee}>
               <Bike size={12} color={Brand.green} strokeWidth={2.4} />
               <Text style={[bodyFont(11, '800'), { color: Brand.green }]}>
-                {gratuit ? 'Gratuit' : formatPrice(dish.fraisLivraison)}
+                {gratuit ? 'Gratuit' : formatPrice(dish.fraisLivraison, dish.devise)}
               </Text>
             </View>
           </View>

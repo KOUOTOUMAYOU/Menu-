@@ -16,6 +16,7 @@ import { displayFont, bodyFont } from '../../components/ui';
 import { ScreenBg } from '../../components/ScreenBg';
 import { fetchCommandesResto } from '../../services/restoMenu';
 import type { CommandeDTO } from '../../services/dto';
+import { formatPrice } from '../../data/menuData';
 
 function StatCard({ label, value, sub, color, Icon }: {
   label: string; value: string | number; sub?: string;
@@ -85,7 +86,7 @@ export default function DashboardScreen() {
           <LinearGradient colors={[Brand.accentTop, Brand.accentBot]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.caCard}>
             <TrendingUp size={28} color="#fff" strokeWidth={2} />
             <Text style={[displayFont(32, '800'), { color: '#fff', marginTop: 8 }]}>
-              {caJour.toLocaleString('fr-FR')} F
+              {formatPrice(caJour, duJour[0]?.devise)}
             </Text>
             <Text style={[bodyFont(14, '700'), { color: 'rgba(255,255,255,0.7)' }]}>
               Chiffre d'affaires du jour
@@ -128,7 +129,7 @@ export default function DashboardScreen() {
                   </View>
                 </View>
                 <Text style={[displayFont(14, '800'), { color: Brand.accentLight }]}>
-                  {parseFloat(c.montant_total).toLocaleString('fr-FR')} F
+                  {formatPrice(parseFloat(c.montant_total), c.devise)}
                 </Text>
               </View>
             );

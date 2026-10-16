@@ -263,6 +263,11 @@ def creer_commandes_groupees(*, user, items, adresse_livraison, latitude, longit
     from .models import RestaurantProfile
     restaurant_ids = {rid for (rid, _emporter) in par_groupe}
     restaurants = RestaurantProfile.objects.in_bulk(restaurant_ids)
+    # Un seul paiement par panier, donc une seule devise : jamais de mélange
+    # (ex. un restaurant de Douala en XAF et un d'Abidjan en XOF).
+    if len({r.devise for r in restaurants.values()}) > 1:
+        return None, [], [], ("Votre panier contient des plats de pays différents (devises différentes). "
+                              "Commandez-les séparément.")
 
     with transaction.atomic():
         commandes = []

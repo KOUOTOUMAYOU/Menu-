@@ -71,7 +71,7 @@
           <input type="number" name="temps_livraison" class="input-field" value="{{ resto.temps_livraison_moyen }}" min="5" max="120">
         </div>
         <div class="form-group" style="margin:0;">
-          <label class="form-label">Frais de livraison — tarif de repli (F)</label>
+          <label class="form-label">Frais de livraison — tarif de repli ({{ resto.devise_symbole }})</label>
           <input type="number" name="frais_livraison" class="input-field" value="{{ resto.frais_livraison }}" min="0" step="100">
           <div style="font-size:0.75rem;color:var(--text-muted);margin-top:5px;">
             Utilisé quand aucun barème par distance n'est défini ci-dessous, ou quand la position du client

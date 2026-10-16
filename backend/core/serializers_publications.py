@@ -142,6 +142,8 @@ class PublicationSerializer(serializers.ModelSerializer):
             'id': obj.plat.id,
             'nom': obj.plat.nom,
             'prix': int(obj.plat.prix_client),
+            # Le plat appartient au restaurant de la publication (déjà chargé)
+            'devise': obj.restaurant.devise if obj.restaurant_id else 'XAF',
             'image': absolutiser(
                 self.context.get('request'), obj.plat.image.url if obj.plat.image else None,
             ),

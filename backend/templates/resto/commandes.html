@@ -174,7 +174,7 @@
   </a>
   <div class="cm-carte cm-kpi">
     <span class="cm-kpi-ico" style="background:var(--accent-blue-dim);color:var(--accent-blue);"><svg class="i"><use href="#c-wallet"/></svg></span>
-    <div><b>{{ kpis.revenus_jour|floatformat:0 }} F</b><span>Revenus du jour · {{ kpis.commandes_jour }} commande{{ kpis.commandes_jour|pluralize }}</span></div>
+    <div><b>{{ kpis.revenus_jour|floatformat:0 }} {{ resto.devise_symbole }}</b><span>Revenus du jour · {{ kpis.commandes_jour }} commande{{ kpis.commandes_jour|pluralize }}</span></div>
   </div>
 </div>
 
@@ -232,8 +232,8 @@
         {% if c.client.telephone %}<a href="tel:{{ c.client.telephone }}"><svg class="i"><use href="#c-phone"/></svg>{{ c.client.telephone }}</a>{% endif %}
       </div>
       <div class="cm-montant">
-        <b>{{ c.montant_total|floatformat:0 }} F</b>
-        <small>vous revenez {{ c.montant_restaurant|floatformat:0 }} F</small>
+        <b>{{ c.montant_total|floatformat:0 }} {{ resto.devise_symbole }}</b>
+        <small>vous revenez {{ c.montant_restaurant|floatformat:0 }} {{ resto.devise_symbole }}</small>
       </div>
     </div>
 

@@ -11,7 +11,7 @@
       <input type="text" name="nom" class="input-field" required value="{{ plat.nom|default:'' }}" placeholder="Ex : Poulet DG">
     </div>
     <div class="form-group">
-      <label class="form-label">Votre prix (FCFA) *</label>
+      <label class="form-label">Votre prix ({% firstof resto.devise_symbole plat.restaurant.devise_symbole 'FCFA' %}) *</label>
       <input type="number" name="prix" class="input-field" required min="100" step="50" value="{{ plat.prix|default:'' }}" placeholder="Ex : 4500">
       <div style="font-size:0.75rem;color:var(--text-muted);margin-top:5px;">
         Montant qui vous revient. Le client paiera ce prix majoré de {{ resto.commission_rate }} % (revenu plateforme).
@@ -178,7 +178,7 @@
       <div class="ap-corps">
         <div class="ap-ligne-titre">
           <h3 id="apNom" class="ap-vide-txt">Nom du plat</h3>
-          <div class="ap-prix" id="apPrix">— F</div>
+          <div class="ap-prix" id="apPrix">— {% firstof resto.devise_symbole plat.restaurant.devise_symbole 'FCFA' %}</div>
         </div>
         <div class="ap-badges" id="apBadges"></div>
         <div class="ap-livraison">🛵 Livraison selon la distance <span>·</span> ⏱ ~{{ resto.temps_livraison_moyen }} min</div>
@@ -198,7 +198,7 @@
         <div id="apAllergenesBloc"><h4>Allergènes</h4><div class="ap-chips ap-chips-alerte" id="apAllergenes"></div></div>
       </div>
       <div class="ap-barre">
-        <div><span>Total</span><b id="apTotal">— F</b></div>
+        <div><span>Total</span><b id="apTotal">— {% firstof resto.devise_symbole plat.restaurant.devise_symbole 'FCFA' %}</b></div>
         <div class="ap-ajouter">🛒 Ajouter au panier</div>
       </div>
     </div>
@@ -321,7 +321,7 @@ function ajouterGroupe(nom, obligatoire, options) {
       <input type="text" name="option_nom[${i}][]" value="${echapper(o && o.nom)}"
              placeholder="Nom de l'option" class="input-field" style="flex:1;min-width:140px;">
       <input type="number" name="option_prix[${i}][]" value="${o && o.supplement ? o.supplement : ''}"
-             placeholder="Supplément (F)" min="0" class="input-field" style="width:150px;">
+             placeholder="Supplément ({% firstof resto.devise_symbole plat.restaurant.devise_symbole 'FCFA' %})" min="0" class="input-field" style="width:150px;">
       <button type="button" class="btn btn-secondary btn-sm" onclick="this.parentElement.remove()">×</button>`;
     liste.appendChild(ligne);
   };
@@ -360,7 +360,8 @@ ajouterGroupe(
   const $ = id => document.getElementById(id);
   const champ = nom => form.querySelector(`[name="${nom}"]`);
   const prixClient = p => Math.round(p * (1 + TAUX / 100));
-  const fcfa = n => n.toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ') + ' F';
+  const devise = '{% firstof resto.devise_symbole plat.restaurant.devise_symbole 'FCFA' %}';
+  const fcfa = n => n.toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ') + ' ' + devise;
   const liste = txt => (txt || '').split(/[,;]/).map(t => t.trim()).filter(Boolean);
   let precedent = {};
 
@@ -388,7 +389,7 @@ ajouterGroupe(
     signaler($('apNom'), 'nom', nom);
 
     const prix = parseFloat(champ('prix').value) || 0;
-    const pc = prix ? fcfa(prixClient(prix)) : '— F';
+    const pc = prix ? fcfa(prixClient(prix)) : '— ' + devise;
     $('apPrix').textContent = pc; $('apTotal').textContent = pc;
     signaler($('apPrix'), 'prix', pc);
 

@@ -139,13 +139,13 @@ function CartLineRow({ line, dimmed }: { line: CartLine; dimmed?: boolean }) {
                   {c.groupeNom} : {c.optionNom}
                 </Text>
                 <Text style={[bodyFont(11.5, '700'), { color: c.supplement ? Brand.accentLight : colors.faint }]}>
-                  {c.supplement ? `+${formatPrice(c.supplement)}` : 'offert'}
+                  {c.supplement ? `+${formatPrice(c.supplement, dish.devise)}` : 'offert'}
                 </Text>
               </View>
             ))}
 
             <Text style={[displayFont(14, '800'), { color: Brand.accentLight, marginTop: 4 }]}>
-              {formatPrice(prixUnitaire)}
+              {formatPrice(prixUnitaire, dish.devise)}
             </Text>
             <View style={[styles.stepper, { backgroundColor: colors.surface2 }]}>
               <PressableScale onPress={() => { bumpQty(); animateListChange(); cartDec(cle); }}>
@@ -222,6 +222,7 @@ function CaseACocher({ coche, desactivee }: { coche: boolean; desactivee?: boole
 function CartGroupSection({ group, avecCase }: { group: CartGroup; avecCase: boolean }) {
   const { colors, basculerGroupePanier } = useApp();
   const { resto, lines, deliveryFee, distanceKm, horsZone, emporter, selectionne } = group;
+  const devise = resto?.devise ?? lines[0]?.dish.devise;
   // Un restaurant hors zone ne peut pas être payé : sa case est désactivée.
   const coche = selectionne && !horsZone;
   const basculer = () => { if (!horsZone) { animateListChange(); basculerGroupePanier(group.cle); } };
@@ -246,7 +247,7 @@ function CartGroupSection({ group, avecCase }: { group: CartGroup; avecCase: boo
           </View>
         ) : (
           <Text style={[bodyFont(12, '700'), { color: '#8fd6a8' }]}>
-            {distanceKm != null ? `${distanceKm.toFixed(1)} km · ` : ''}{formatPrice(deliveryFee)}
+            {distanceKm != null ? `${distanceKm.toFixed(1)} km · ` : ''}{formatPrice(deliveryFee, devise)}
           </Text>
         )}
       </View>
@@ -277,7 +278,7 @@ function CartGroupSection({ group, avecCase }: { group: CartGroup; avecCase: boo
 
 export default function PanierScreen() {
   const {
-    colors, cartGroups, removeCartForCommandes, selectionnerTousGroupes,
+    colors, cartGroups, cartDevise: devise, removeCartForCommandes, selectionnerTousGroupes,
     subtotal, deliveryFee, deliveryHorsZone, besoinAdresse, total, cartCount, checkout, reloadOrders, deliveryAddress, user,
   } = useApp();
   // Restaurants réellement payables (hors zone exclue) — c'est CE périmètre
@@ -640,7 +641,7 @@ export default function PanierScreen() {
                       </Text>
                       <Text style={[bodyFont(11.5, '600'), { color: colors.muted, marginTop: 2 }]}>
                         {fidelite.reduction > 0
-                          ? `${fidelite.solde} pts · −${formatPrice(fidelite.reduction)} sur cette commande`
+                          ? `${fidelite.solde} pts · −${formatPrice(fidelite.reduction, devise)} sur cette commande`
                           : `${fidelite.solde} pts · minimum ${fidelite.seuil_minimum} pts pour convertir`}
                       </Text>
                     </View>
@@ -661,7 +662,7 @@ export default function PanierScreen() {
               <View style={[styles.summary, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                 <View style={styles.sumRow}>
                   <Text style={[bodyFont(14, '500'), { color: colors.muted }]}>Sous-total</Text>
-                  <Text style={[bodyFont(14, '700'), { color: colors.text }]}>{formatPrice(subtotal)}</Text>
+                  <Text style={[bodyFont(14, '700'), { color: colors.text }]}>{formatPrice(subtotal, devise)}</Text>
                 </View>
 
                 {/* Un restaurant livré : distance + frais sur une ligne.
@@ -682,7 +683,7 @@ export default function PanierScreen() {
                       <Text style={[bodyFont(14, '700'), { color: '#ff6b70' }]}>Hors zone</Text>
                     ) : (
                       <Animated.Text style={[bodyFont(14, '700'), { color: '#8fd6a8', transform: [{ scale: rebondLivraison }] }]}>
-                        {formatPrice(deliveryFee)}
+                        {formatPrice(deliveryFee, devise)}
                       </Animated.Text>
                     )}
                   </View>
@@ -694,13 +695,13 @@ export default function PanierScreen() {
                           Livraison · {g.resto?.name ?? 'Restaurant'}
                           {g.distanceKm != null ? ` (${g.distanceKm.toFixed(1)} km)` : ''}
                         </Text>
-                        <Text style={[bodyFont(12.5, '700'), { color: '#8fd6a8' }]}>{formatPrice(g.deliveryFee)}</Text>
+                        <Text style={[bodyFont(12.5, '700'), { color: '#8fd6a8' }]}>{formatPrice(g.deliveryFee, devise)}</Text>
                       </View>
                     ))}
                     <View style={[styles.sumRow, { marginTop: 8 }]}>
                       <Text style={[bodyFont(14, '500'), { color: colors.muted }]}>Livraison totale</Text>
                       <Animated.Text style={[bodyFont(14, '700'), { color: '#8fd6a8', transform: [{ scale: rebondLivraison }] }]}>
-                        {formatPrice(deliveryFee)}
+                        {formatPrice(deliveryFee, devise)}
                       </Animated.Text>
                     </View>
                   </View>
@@ -724,7 +725,7 @@ export default function PanierScreen() {
                       Réduction fidélité
                     </Text>
                     <Text style={[bodyFont(14, '700'), { color: Brand.yellow }]}>
-                      −{formatPrice(reduction)}
+                      −{formatPrice(reduction, devise)}
                     </Text>
                   </View>
                 )}
@@ -737,7 +738,7 @@ export default function PanierScreen() {
                       { color: Brand.accentLight, transform: [{ scale: rebondTotal }] },
                     ]}
                   >
-                    {formatPrice(totalAPayer)}
+                    {formatPrice(totalAPayer, devise)}
                   </Animated.Text>
                 </View>
                 {error && (
@@ -787,6 +788,7 @@ export default function PanierScreen() {
         paymentUrl={paymentUrl}
         groupeId={pendingGroup.id}
         amount={totalAPayer}
+        devise={devise ?? undefined}
         onRetry={() => launchPayment(pendingGroup.id)}
         onSuccess={() => { setPaymentUrl(null); paiementConfirme(pendingGroup); }}
         onCancel={() => {

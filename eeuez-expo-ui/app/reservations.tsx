@@ -115,7 +115,7 @@ export default function ReservationsScreen() {
                     <View style={styles.info}><CalendarCheck size={14} color={colors.muted} strokeWidth={2.2} /><Text style={[bodyFont(12.5, '600'), { color: colors.muted }]}>{new Date(r.date_reservation).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })}</Text></View>
                     <View style={styles.info}><Users size={14} color={colors.muted} strokeWidth={2.2} /><Text style={[bodyFont(12.5, '600'), { color: colors.muted }]}>{r.nombre_personnes} place(s)</Text></View>
                     <View style={styles.info}><Clock size={14} color={colors.muted} strokeWidth={2.2} /><Text style={[bodyFont(12.5, '600'), { color: colors.muted }]}>{r.nom}</Text></View>
-                    <View style={styles.info}><CreditCard size={14} color={Brand.accentLight} strokeWidth={2.2} /><Text style={[bodyFont(12.5, '800'), { color: Brand.accentLight }]}>{formatPrice(r.prix)}</Text></View>
+                    <View style={styles.info}><CreditCard size={14} color={Brand.accentLight} strokeWidth={2.2} /><Text style={[bodyFont(12.5, '800'), { color: Brand.accentLight }]}>{formatPrice(r.prix, r.devise)}</Text></View>
                   </View>
 
                   {r.statut === 'acceptee' && (
@@ -125,7 +125,7 @@ export default function ReservationsScreen() {
                           <>
                             {r.prix > 0 ? <CreditCard size={18} color="#fff" strokeWidth={2.4} /> : <Check size={18} color="#fff" strokeWidth={2.6} />}
                             <Text style={[bodyFont(14.5, '800'), { color: '#fff' }]}>
-                              {r.prix > 0 ? `Payer ${formatPrice(r.prix)}` : 'Confirmer (gratuit)'}
+                              {r.prix > 0 ? `Payer ${formatPrice(r.prix, r.devise)}` : 'Confirmer (gratuit)'}
                             </Text>
                           </>
                         )}

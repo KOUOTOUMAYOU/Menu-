@@ -20,6 +20,7 @@ import { useToast } from '../context/ToastContext';
 import {
   absMedia, formatPrice, gradForId, iconForPlat, iconForResto, statutToStep, TRACK_STEPS,
   type Gradient,
+  MESSAGE_DEVISE_PANIER,
 } from '../data/menuData';
 import type { CommandeDTO } from '../services/dto';
 import { DishTile, PressableScale, StatusPill, bodyFont, displayFont } from './ui';
@@ -114,7 +115,10 @@ export function useCommanderANouveau() {
       const dish = l.plat != null ? dishById(l.plat) : undefined;
       const choixObligatoire = (dish?.groupesComplements ?? []).some(g => g.obligatoire && g.options.length > 0);
       if (!dish || choixObligatoire) { ignores += 1; continue; }
-      addToCart(dish.id, l.quantite || 1, [], !!order.emporter);
+      if (!addToCart(dish.id, l.quantite || 1, [], !!order.emporter)) {
+        toast.error(MESSAGE_DEVISE_PANIER);
+        return;
+      }
       ajoutes += 1;
     }
     if (ajoutes === 0) {
@@ -224,7 +228,7 @@ export function LiveOrderCard({ order }: { order: CommandeDTO }) {
                 <Text style={[displayFont(15, '800'), { color: Brand.green, letterSpacing: 2 }]}>{order.code_retrait}</Text>
               </View>
             ) : (
-              <Text style={[displayFont(15, '800'), { color: colors.text, flex: 1 }]}>{formatPrice(Number(order.montant_total))}</Text>
+              <Text style={[displayFont(15, '800'), { color: colors.text, flex: 1 }]}>{formatPrice(Number(order.montant_total), order.devise)}</Text>
             )}
             <LinearGradient colors={[Brand.accentTop, Brand.accentBot]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.trackBtn}>
               <Text style={[bodyFont(12.5, '800'), { color: '#fff' }]}>Suivre</Text>
@@ -260,7 +264,7 @@ export function OrderHistoryCard({ order }: { order: CommandeDTO }) {
           </View>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
-          <Text style={[displayFont(14, '800'), { color: colors.text }]}>{formatPrice(Number(order.montant_total))}</Text>
+          <Text style={[displayFont(14, '800'), { color: colors.text }]}>{formatPrice(Number(order.montant_total), order.devise)}</Text>
           <Text style={[bodyFont(11, '600'), { color: colors.faint, marginTop: 2 }]}>
             {r.nbArticles} article{r.nbArticles > 1 ? 's' : ''}
           </Text>

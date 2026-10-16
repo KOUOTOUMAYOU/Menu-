@@ -426,7 +426,7 @@ echo count($restaurants) . " restaurants ouverts\n";</pre></div>
         <tbody>
           <tr><td><strong>Chemins</strong></td><td>Sans barre oblique finale : <code>/api/partners/v1/plats</code>, pas <code>/plats/</code>.</td></tr>
           <tr><td><strong>Corps</strong></td><td>JSON UTF-8 avec <code>Content-Type: application/json</code> (sauf candidature : <code>multipart/form-data</code>).</td></tr>
-          <tr><td><strong>Montants</strong></td><td>Entiers en <strong>francs CFA (XAF)</strong>, sans décimales : <code>6500</code> = 6 500 F.</td></tr>
+          <tr><td><strong>Montants</strong></td><td>Entiers sans décimales, dans la <strong>devise du restaurant</strong> (champ <code>devise</code> : <code>XAF</code> au Cameroun, <code>XOF</code> en Côte d’Ivoire ou au Sénégal…) : <code>6500</code> = 6 500 FCFA. Aucune conversion.</td></tr>
           <tr><td><strong>Dates</strong></td><td>ISO 8601 avec fuseau, ex. <code>2026-10-11T12:30:00+01:00</code>.</td></tr>
           <tr><td><strong>Identifiants</strong></td><td>Entiers. Votre propre identifiant de commande passe dans <code>reference_externe</code>.</td></tr>
           <tr><td><strong>Listes</strong></td><td>Tableaux JSON complets, sans pagination en v1 — affinez avec les filtres (<code>q</code>, <code>restaurant</code>, <code>categorie</code>).</td></tr>
@@ -553,7 +553,8 @@ const enLivraison = restaurants.filter((r) =&gt; r.livraison_active);</pre></div
     "plat_du_jour": 45,
     "reservations_actives": false,
     "plats_a_emporter_actifs": true,
-    "livraison_active": true
+    "livraison_active": true,
+    "devise": "XAF"
   }
 ]</pre></div>
         </div>
@@ -671,7 +672,8 @@ $plats = menu_appel("GET", "/api/partners/v1/plats?" . $query);</pre></div>
     "nombre_notes": 58,
     "nombre_commandes": 312,
     "nombre_likes": 87,
-    "created_at": "2026-03-02T10:14:00+01:00"
+    "created_at": "2026-03-02T10:14:00+01:00",
+    "devise": "XAF"
   }
 ]</pre></div>
         </div>

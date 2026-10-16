@@ -19,9 +19,11 @@ interface Props {
   /** Option retenue par groupe : { [groupeId]: optionId }. */
   choix: Record<number, number>;
   onChange: (choix: Record<number, number>) => void;
+  /** Devise du restaurant (suppléments affichés dans celle-ci). */
+  devise?: string;
 }
 
-export function SelecteurComplements({ groupes, inclus, choix, onChange }: Props) {
+export function SelecteurComplements({ groupes, inclus, choix, onChange, devise }: Props) {
   const { colors } = useApp();
 
   const selectionner = (groupeId: number, optionId: number, obligatoire: boolean) => {
@@ -91,7 +93,7 @@ export function SelecteurComplements({ groupes, inclus, choix, onChange }: Props
                         { color: option.supplement ? Brand.accentLight : colors.faint },
                       ]}
                     >
-                      {option.supplement ? `+${formatPrice(option.supplement)}` : 'Offert'}
+                      {option.supplement ? `+${formatPrice(option.supplement, devise)}` : 'Offert'}
                     </Text>
                   </View>
                 </PressableScale>

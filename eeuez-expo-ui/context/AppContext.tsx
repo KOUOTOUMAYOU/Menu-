@@ -180,7 +180,11 @@ interface AppContextValue {
   // panier
   /** Panier indexé par clé de ligne (plat + compléments), cf. cleLigne(). */
   cart: Record<string, LignePanier>;
-  addToCart: (platId: number, qty?: number, complements?: ComplementChoisi[], emporter?: boolean) => void;
+  /** false si le plat n'est pas dans la devise du panier (rien n'est ajouté) :
+   *  un panier ne mélange jamais deux devises (voir MESSAGE_DEVISE_PANIER). */
+  addToCart: (platId: number, qty?: number, complements?: ComplementChoisi[], emporter?: boolean) => boolean;
+  /** Devise du panier (celle de ses plats), null s'il est vide. */
+  cartDevise: string | null;
   /** Les suivantes prennent une CLÉ DE LIGNE, pas un identifiant de plat. */
   cartInc: (cle: string) => void;
   cartDec: (cle: string) => void;
@@ -600,14 +604,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Le panier est indexé par CLÉ DE LIGNE (plat + compléments choisis), et non
   // par plat : le même Poulet DG avec des frites et avec du riz sont deux
   // lignes distinctes, à quantités et prix distincts.
+  // Devise du panier = celle de ses plats (un panier n'en a jamais qu'une)
+  const cartDevise = useMemo(() => {
+    for (const ligne of Object.values(cart)) {
+      const d = dishMap.get(ligne.platId);
+      if (d) return d.devise;
+    }
+    return null;
+  }, [cart, dishMap]);
+
   const addToCart = (
     platId: number, qty = 1, complements: ComplementChoisi[] = [], emporter?: boolean,
-  ) => {
+  ): boolean => {
     // Si l'appelant ne précise pas le mode, on force « à emporter » pour un
     // restaurant qui ne fait pas de livraison (le bouton panier n'est même
     // proposé dans ce cas que si la vente à emporter est active — voir
     // components/cards.tsx et app/dish/[id].tsx).
     const dish = dishMap.get(platId);
+    // Un seul paiement par panier, donc une seule devise (le serveur le refuse aussi)
+    if (dish && cartDevise && dish.devise !== cartDevise) return false;
     const resto = dish ? restoMap.get(dish.restoId) : undefined;
     const emporterEffectif = emporter ?? (resto ? !resto.livraisonActive : false);
     const cle = cleLigne(platId, complements.map(c => c.optionId), emporterEffectif);
@@ -620,6 +635,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         qty: (s[cle]?.qty || 0) + qty,
       },
     }));
+    return true;
   };
 
   /** Bascule une ligne entre livré / à emporter : la clé de ligne dépend du
@@ -894,7 +910,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     likes, toggleLike, favList,
     follows, toggleFollow, isFollowing: (id) => !!follows[id],
     pubLikes, togglePubLike, reloadPubLikes,
-    cart, addToCart, cartInc, cartDec, cartRemove, cartSetEmporter, clearCart, removeCartForRestaurants,
+    cart, addToCart, cartDevise, cartInc, cartDec, cartRemove, cartSetEmporter, clearCart, removeCartForRestaurants,
     removeCartForCommandes, basculerGroupePanier, selectionnerTousGroupes,
     cartLines, cartGroups, cartCount, subtotal, deliveryFee, deliveryHorsZone, besoinAdresse,
     total: subtotal + deliveryFee,

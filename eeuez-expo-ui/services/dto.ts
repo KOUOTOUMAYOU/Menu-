@@ -57,6 +57,7 @@ export interface PlatDTO {
   description: string;
   prix: string;          // prix de base fixé par le restaurant
   prix_client?: number;  // prix payé par le client (base + pourcentage plateforme)
+  devise?: string;       // devise du restaurant (XAF, XOF…) — absente sur un ancien serveur
   frais_livraison?: string; // frais de livraison du plat (fixé par le restaurant)
   /** Options à choisir : un seul choix par groupe. */
   groupes_complements?: {
@@ -143,6 +144,7 @@ export interface AdresseDTO {
 export interface RestoDTO {
   id: number;
   nom: string;
+  devise?: string;
   description: string;
   adresse: string;
   ville: string;
@@ -192,6 +194,8 @@ export interface LigneCommandeDTO {
 export interface CommandeDTO {
   id: number;
   statut: string;
+  /** Devise de tous les montants de la commande (celle du restaurant). */
+  devise?: string;
   livraison_statut: string | null;
   montant_total: string;
   frais_livraison?: string;
@@ -234,6 +238,7 @@ export interface ExclusionCommandeDTO {
 export interface CommandeGroupeDTO {
   id: number;
   montant_total: string;
+  devise?: string;
   paiement_confirme: boolean;
   /** en_attente / complete / echouee / remboursee (null sans paiement en ligne). */
   paiement_statut?: string | null;
@@ -269,6 +274,7 @@ export interface PublicationPlatDTO {
   id: number;
   nom: string;
   prix: number;
+  devise?: string;
   image: string | null;
 }
 
@@ -333,6 +339,7 @@ export interface SuiviDTO {
 // ─── Livraison libre (app livreur) ───────────────────────────
 export interface MissionPoolDTO {
   id: number;
+  devise?: string;
   restaurant: {
     nom: string; adresse: string; ville: string;
     latitude: number | null; longitude: number | null;
@@ -423,6 +430,7 @@ export interface GalleryDTO {
 export type ReservationStatut = 'en_attente' | 'acceptee' | 'refusee' | 'payee' | 'annulee';
 export interface ReservationDTO {
   id: number;
+  devise?: string;
   restaurant: number;
   restaurant_nom: string | null;
   nom: string;

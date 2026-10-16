@@ -116,6 +116,9 @@ class RestaurantProfile(models.Model):
     versement_mode = models.CharField(max_length=20, blank=True)
     versement_numero = models.CharField(max_length=50, blank=True)
     versement_modifie_le = models.DateTimeField(null=True, blank=True)
+    # Devise des prix du restaurant : déduite AUTOMATIQUEMENT de son pays à
+    # chaque enregistrement (core/devises.py) — jamais saisie à la main.
+    devise = models.CharField(max_length=3, default='XAF', editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -124,6 +127,18 @@ class RestaurantProfile(models.Model):
 
     def __str__(self):
         return self.nom
+
+    def save(self, *args, **kwargs):
+        from core.devises import devise_du_pays
+        self.devise = devise_du_pays(self.pays)
+        if kwargs.get('update_fields') is not None and 'pays' in kwargs['update_fields']:
+            kwargs['update_fields'] = set(kwargs['update_fields']) | {'devise'}
+        super().save(*args, **kwargs)
+
+    @property
+    def devise_symbole(self):
+        from core.devises import symbole
+        return symbole(self.devise)
 
     @property
     def note_moyenne(self):
@@ -329,6 +344,8 @@ class Commande(models.Model):
     # jamais produire une commande « payée ».
     paiement_confirme = models.BooleanField(default=False)
     montant_total = models.DecimalField(max_digits=12, decimal_places=0, default=0)
+    # Devise de TOUS les montants de la commande : celle du restaurant, figée à la création
+    devise = models.CharField(max_length=3, default='XAF')
     # La commission peut devenir négative : c'est la plateforme qui finance la
     # réduction fidélité, jamais le restaurant ni le livreur.
     commission_eeuez = models.DecimalField(max_digits=12, decimal_places=0, default=0)
@@ -415,7 +432,14 @@ class Commande(models.Model):
             base = dishes_client / (1 + rate) if (1 + rate) else dishes_client
             self.montant_restaurant = int(round(base))
             self.commission_eeuez = int(round(dishes_client - base))
+        if self._state.adding and self.restaurant:
+            self.devise = self.restaurant.devise
         super().save(*args, **kwargs)
+
+    @property
+    def devise_symbole(self):
+        from core.devises import symbole
+        return symbole(self.devise)
 
 
 class LigneCommande(models.Model):

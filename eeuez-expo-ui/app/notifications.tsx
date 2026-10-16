@@ -131,7 +131,7 @@ export default function NotificationsScreen() {
                       <View style={{ flex: 1 }}>
                         <Text style={[bodyFont(14, '700'), { color: colors.text }]}>{n.titre}</Text>
                         <Text numberOfLines={1} style={[bodyFont(12, '500'), { color: colors.muted, marginTop: 2 }]}>
-                          #MENU-{o.id} · {resto} · {formatPrice(Number(o.montant_total))}
+                          #MENU-{o.id} · {resto} · {formatPrice(Number(o.montant_total), o.devise)}
                         </Text>
                         <Text style={[bodyFont(11, '600'), { color: colors.faint, marginTop: 3 }]}>{timeAgo(o.created_at)}</Text>
                       </View>

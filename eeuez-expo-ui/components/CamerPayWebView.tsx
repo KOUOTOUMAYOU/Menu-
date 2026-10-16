@@ -26,6 +26,7 @@ import { Brand, Radius } from '../constants/theme';
 import { CAMERPAY_SUCCESS_URL } from '../constants/api';
 import { fetchOrder, fetchOrderGroup } from '../services/menu';
 import { bodyFont, displayFont } from './ui';
+import { formatPrice } from '../data/menuData';
 
 const POLL_INTERVAL_MS = 2000;
 // ~90 s : Mobile Money est asynchrone, le client doit encore valider son PIN
@@ -55,9 +56,11 @@ interface Props {
   onRetry?: () => void;
   /** Montant affiché dans le header (optionnel). */
   amount?: number;
+  /** Devise du montant (celle du restaurant). */
+  devise?: string;
 }
 
-export function CamerPayWebView({ paymentUrl, orderId, groupeId, onSuccess, onCancel, onRetry, amount }: Props) {
+export function CamerPayWebView({ paymentUrl, orderId, groupeId, onSuccess, onCancel, onRetry, amount, devise }: Props) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [paymentFailed, setPaymentFailed] = useState(false);
@@ -169,7 +172,7 @@ export function CamerPayWebView({ paymentUrl, orderId, groupeId, onSuccess, onCa
                 </Text>
                 {amount !== undefined && (
                   <Text style={[bodyFont(11, '600'), { color: 'rgba(255,255,255,0.75)' }]}>
-                    {amount.toLocaleString('fr-CM')} FCFA
+                    {formatPrice(amount, devise)}
                   </Text>
                 )}
               </View>
