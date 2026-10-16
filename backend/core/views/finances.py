@@ -11,6 +11,7 @@ import json
 from core.utils.json_script import json_pour_script
 from core.models import Commande, Transaction, RestaurantProfile, RetraitFonds, RoutePaiement
 from core.payout import executer_retrait
+from core.paiements.versements import tresorerie
 from .dashboard import admin_required
 
 
@@ -121,6 +122,7 @@ def retraits_view(request):
         'payout_auto': getattr(settings, 'CAMERPAY_PAYOUT_ENABLED', False),
         'routes_retrait': sorted({str(r.agregateur) for r in RoutePaiement.objects.filter(
             sens='retrait', actif=True).select_related('agregateur')}),
+        'tresorerie': tresorerie(),
         'active_page': 'finances',
     })
 

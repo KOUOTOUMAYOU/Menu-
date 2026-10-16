@@ -274,6 +274,15 @@ class CinetPay(Adaptateur):
             resultats.append((pays, True, 'Connexion OK' + (f' · solde disponible {montant} {devise}' if montant not in (None, '') else '') + '.'))
         return resultats
 
+    def soldes(self):
+        resultat = []
+        for pays in self.pays_configures():
+            _statut, solde = _appel_authentifie('GET', '/v1/balances', pays)
+            if solde.get('available_balance') not in (None, ''):
+                resultat.append({'pays': pays, 'montant': int(float(solde['available_balance'])),
+                                 'devise': str(solde.get('currency') or '')})
+        return resultat
+
     def environnement(self):
         cles = [identifiants(p)[0] for p in self.pays_configures()]
         if not cles:

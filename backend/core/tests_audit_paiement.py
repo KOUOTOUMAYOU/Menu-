@@ -309,7 +309,7 @@ class RetraitRestaurantTests(BaseAudit):
             client=self.client_user, restaurant=self.resto, statut='livree',
             montant_total=6000, montant_restaurant=5000, paiement_confirme=True,
         )
-        self.resto.versement_mode, self.resto.versement_numero = 'mtn_money', '690000000'
+        self.resto.versement_mode, self.resto.versement_numero = 'mtn_momo', '690000000'
         self.resto.save()
         web = Client()
         web.force_login(self.patron)
@@ -330,7 +330,7 @@ class CompteVersementTests(BaseAudit):
         self.web = Client()
         self.web.force_login(self.patron)
 
-    def enregistrer(self, numero, mot_de_passe='x', mode='mtn_money'):
+    def enregistrer(self, numero, mot_de_passe='x', mode='mtn_momo'):
         return self.web.post(self.URL, {'form': 'compte_versement', 'mode_paiement': mode,
                                         'numero_compte': numero, 'mot_de_passe': mot_de_passe})
 

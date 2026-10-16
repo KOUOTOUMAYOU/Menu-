@@ -403,3 +403,61 @@ class VersementsAuditTests(BaseVersement):
         self.retrait.refresh_from_db()
         self.assertEqual((self.retrait.statut, self.retrait.payout_message, self.retrait.agregateur),
                          ('paye', 'Versé via Campay.', 'campay'))
+
+
+class MultiAgregateurRetraitTests(BaseVersement):
+    """Compte de versement selon les opérateurs du pays, trésorerie par agrégateur."""
+
+    def setUp(self):
+        super().setUp()
+        self.resto.user.set_password('mdp')
+        self.resto.user.save()
+        self.web = Client()
+        self.web.force_login(self.resto.user)
+
+    def enregistrer(self, mode, numero='0701020304'):
+        self.web.post('/admin-panel/resto/finances/', {'form': 'compte_versement', 'mode_paiement': mode,
+                                                       'numero_compte': numero, 'mot_de_passe': 'mdp'})
+        self.resto.refresh_from_db()
+
+    def test_operateur_hors_routes_du_pays_refuse(self):
+        self.enregistrer('wave')  # Cameroun : seules les routes MTN existent
+        self.assertEqual(self.resto.versement_mode, '')
+        self.enregistrer('mtn_momo', '690112233')
+        self.assertEqual(self.resto.versement_mode, 'mtn_momo')
+
+    def test_wave_en_cote_d_ivoire_verse_par_l_operateur_exact(self):
+        from core.models import Commande
+        Agregateur.objects.filter(code='pawapay').update(actif=True)
+        wave, _ = Operateur.objects.get_or_create(code='wave', defaults={'nom': 'Wave'})
+        RoutePaiement.objects.create(sens='retrait', pays_code='CI', operateur=wave,
+                                     agregateur=Agregateur.objects.get(code='pawapay'), priorite=1)
+        routeur.invalider_cache()
+        self.resto.pays = "Côte d'Ivoire"
+        self.resto.save()
+        client = User.objects.create_user(username='cl@v.ci', password='x', role='client')
+        Commande.objects.create(client=client, restaurant=self.resto, statut='livree', montant_total=60000,
+                                montant_restaurant=50000, paiement_confirme=True, adresse_livraison='-')
+        RetraitFonds.objects.all().delete()
+        with self.settings(PAWAPAY_API_TOKEN='jeton'):
+            self.assertIn('wave', self.web.get('/admin-panel/resto/finances/').context['modes_versement'])
+            self.enregistrer('wave')
+            self.assertEqual(self.resto.versement_mode, 'wave')
+            self.web.post('/admin-panel/resto/finances/', {'montant': 20000})
+            retrait = RetraitFonds.objects.get()
+            self.assertEqual((retrait.operateur, retrait.mode_paiement, retrait.libelle_mode),
+                             ('wave', 'mobile_money', 'Wave'))
+            with patch('core.paiements.versements.verser', return_value=(None, None)) as verser:
+                executer_retrait(retrait)
+        self.assertEqual(verser.call_args.kwargs['operateur'], 'wave')
+        self.assertEqual(verser.call_args.kwargs['pays_code'], 'CI')
+
+    def test_tresorerie_signale_un_solde_insuffisant(self):
+        from core.paiements.adaptateurs.campay import Campay
+        from core.paiements.adaptateurs.cinetpay import CinetPay
+        from core.paiements.versements import tresorerie
+        with patch.object(Campay, 'soldes', return_value=[{'pays': 'CM', 'montant': 15000, 'devise': 'XAF'}]), \
+                patch.object(CinetPay, 'soldes', side_effect=RuntimeError('injoignable')):
+            [cm] = tresorerie()
+        self.assertEqual((cm['pays'], cm['a_verser'], cm['disponible'], cm['insuffisant']), ('CM', 20000, 15000, True))
+        self.assertEqual({s['agregateur']: s['erreur'] for s in cm['soldes']}, {'Campay': '', 'CinetPay': 'injoignable'})

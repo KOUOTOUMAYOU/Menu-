@@ -112,6 +112,7 @@ class RestaurantProfile(models.Model):
     # exigé), jamais saisi à chaque demande — un compte piraté ne doit pas
     # pouvoir envoyer le solde vers un autre numéro. Après une modification,
     # les retraits sont suspendus (voir resto_ws.DELAI_APRES_CHANGEMENT_COMPTE).
+    # versement_mode : code d'opérateur Mobile Money (mtn_momo, wave…) ou « carte » (virement bancaire).
     versement_mode = models.CharField(max_length=20, blank=True)
     versement_numero = models.CharField(max_length=50, blank=True)
     versement_modifie_le = models.DateTimeField(null=True, blank=True)
@@ -671,6 +672,9 @@ class RetraitFonds(models.Model):
     restaurant = models.ForeignKey(RestaurantProfile, on_delete=models.CASCADE, related_name='retraits')
     montant = models.DecimalField(max_digits=12, decimal_places=0)
     mode_paiement = models.CharField(max_length=20, choices=MODE_PAIEMENT_CHOICES, default='mtn_money')
+    # Opérateur Mobile Money exact (mtn_momo, wave, moov_money…) ; vide = virement bancaire
+    # ou retrait antérieur (l'opérateur se déduit alors de mode_paiement).
+    operateur = models.CharField(max_length=30, blank=True)
     numero_compte = models.CharField(max_length=50, blank=True)
     statut = models.CharField(max_length=20, choices=STATUT_CHOICES, default='en_attente')
     # Suivi du décaissement (agrégateur ou traitement manuel)
@@ -687,6 +691,15 @@ class RetraitFonds(models.Model):
 
     def __str__(self):
         return f"Retrait {self.montant} F — {self.restaurant} ({self.statut})"
+
+    @property
+    def libelle_mode(self):
+        """« Wave », « MTN Mobile Money »… (configuration en cache, sans requête)."""
+        if self.operateur:
+            from core.paiements.routeur import config
+            op = config()['operateurs'].get(self.operateur)
+            return op['nom'] if op else self.operateur
+        return self.get_mode_paiement_display()
 
 
 class AuditLog(models.Model):

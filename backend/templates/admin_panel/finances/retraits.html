@@ -25,6 +25,36 @@
   {% endif %}
 </div>
 
+{% if tresorerie %}
+<div class="table-wrapper anim-fade-up" style="margin-bottom:16px;">
+  <table class="data-table">
+    <thead>
+      <tr><th>Pays</th><th>À verser</th><th>Disponible chez les agrégateurs</th><th>Détail (soldes actualisés toutes les 2 min)</th></tr>
+    </thead>
+    <tbody>
+      {% for t in tresorerie %}
+      <tr>
+        <td style="font-weight:600;">{{ t.pays }}</td>
+        <td style="font-weight:700;">{{ t.a_verser }} F</td>
+        <td>
+          {% if t.disponible is None %}<span style="color:var(--text-muted);">inconnu</span>
+          {% else %}<span style="font-weight:700;color:{% if t.insuffisant %}var(--accent-red){% else %}var(--accent-green){% endif %};">{{ t.disponible }} F</span>
+            {% if t.insuffisant %}<div><span class="badge badge-red">Solde insuffisant : réapprovisionnez</span></div>{% endif %}
+          {% endif %}
+        </td>
+        <td style="font-size:0.82rem;">
+          {% for s in t.soldes %}
+            <div><b>{{ s.agregateur }}</b> : {% if s.erreur %}<span style="color:var(--text-muted);">{{ s.erreur }}</span>{% else %}{{ s.montant }} {{ s.devise }}{% endif %}</div>
+          {% empty %}<span style="color:var(--text-muted);">Aucune route de retrait — versement manuel</span>
+          {% endfor %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
 <div class="table-wrapper">
   <table class="data-table">
     <thead>
@@ -40,7 +70,7 @@
         </td>
         <td style="font-weight:700;color:var(--accent-green);">{{ r.montant }} F</td>
         <td>{{ r.numero_compte|default:'—' }}</td>
-        <td>{{ r.get_mode_paiement_display }}</td>
+        <td>{{ r.libelle_mode }}</td>
         <td>
           <span class="badge badge-{{ r.statut }}">{{ r.get_statut_display }}</span>
           {% if r.payout_message %}<div style="font-size:0.72rem;color:var(--text-muted);margin-top:3px;">{% if r.agregateur %}<b>{{ r.agregateur }}</b> · {% endif %}{{ r.payout_message }}</div>{% endif %}

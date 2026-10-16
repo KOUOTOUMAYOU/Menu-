@@ -172,6 +172,16 @@ def operateurs_disponibles(pays_code, ville=''):
     return resultat
 
 
+def operateurs_de_versement(pays_code, ville=''):
+    """{code: nom} des opérateurs vers lesquels un restaurant de ce lieu peut
+    être payé : ceux qu'une route « retrait » sait servir ; à défaut (retraits
+    encore manuels), ceux proposés aux clients de ce pays."""
+    cfg = config()
+    actifs = sorted((o for o in cfg['operateurs'].values() if o['actif']), key=lambda o: (o['ordre'], o['nom']))
+    retrait = {o['code']: o['nom'] for o in actifs if candidats(pays_code, ville, o['code'], cfg, sens='retrait')}
+    return retrait or {o['code']: o['nom'] for o in operateurs_disponibles(pays_code, ville)}
+
+
 def devise_du_pays(pays_code):
     pays = config()['pays'].get(pays_code)
     return pays['devise'] if pays else 'XAF'

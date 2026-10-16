@@ -124,7 +124,7 @@
         <tr>
           <td style="font-size:0.82rem;">{{ r.created_at|date:'d M Y · H:i' }}</td>
           <td style="font-weight:700;">{{ r.montant }} F</td>
-          <td style="font-size:0.82rem;">{{ r.get_mode_paiement_display }}</td>
+          <td style="font-size:0.82rem;">{{ r.libelle_mode }}</td>
           <td><span class="badge badge-{{ r.statut }}">{{ r.get_statut_display }}</span></td>
         </tr>
         {% empty %}

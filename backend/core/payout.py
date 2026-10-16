@@ -91,13 +91,14 @@ MESSAGES_VERSEMENT = {
 }
 
 
-def verser_par_agregateur(*, objet, reference, montant, pays_code, ville, mode, telephone, beneficiaire, motif):
+def verser_par_agregateur(*, objet, reference, montant, pays_code, ville, mode, telephone, beneficiaire, motif,
+                          operateur=''):
     """Versement via les routes « retrait » de l'admin. Renvoie (PayoutResult,
     code agrégateur) ou (None, None) si aucune route : ancien fonctionnement."""
     from .paiements import routeur, versements
     from .paiements.base import ECHEC, VERSE
     from .paiements.registre import adaptateur
-    operateur = routeur.OPERATEUR_PAR_MODE.get(mode, mode)
+    operateur = operateur or routeur.OPERATEUR_PAR_MODE.get(mode, mode)
     resultat, code = versements.verser(
         objet=objet, reference=reference, montant=montant, pays_code=pays_code, ville=ville,
         operateur=operateur, telephone=telephone, beneficiaire=beneficiaire, motif=motif,
@@ -134,7 +135,7 @@ def executer_retrait(retrait):
     pays_code, ville = lieu_du_restaurant(retrait.restaurant)
     reference = f'PAYOUT-{retrait.pk}'
     statut_avant = retrait.statut
-    if retrait.mode_paiement not in OPERATEUR_CAMERPAY and retrait.mode_paiement != 'mobile_money':
+    if retrait.mode_paiement == 'carte':
         # Virement bancaire : aucun agrégateur ne le gère, jamais d'envoi automatique
         # (un numéro de compte bancaire n'est pas un numéro Mobile Money).
         result, code = PayoutResult(True, 'en_attente', reference,
@@ -142,8 +143,8 @@ def executer_retrait(retrait):
     else:
         result, code = verser_par_agregateur(
             objet='retrait_restaurant', reference=reference, montant=int(retrait.montant),
-            pays_code=pays_code, ville=ville, mode=retrait.mode_paiement, telephone=retrait.numero_compte,
-            beneficiaire=retrait.restaurant.nom, motif=f'Retrait MENU #{retrait.pk}',
+            pays_code=pays_code, ville=ville, mode=retrait.mode_paiement, operateur=retrait.operateur,
+            telephone=retrait.numero_compte, beneficiaire=retrait.restaurant.nom, motif=f'Retrait MENU #{retrait.pk}',
         )
     if result is None:
         # Aucune route de retrait utilisable : décaissement historique. CamerPay

@@ -163,6 +163,16 @@ class PawaPay(Adaptateur):
             return ''
         return 'Bac à sable' if 'sandbox' in url_api() else 'Production'
 
+    def soldes(self):
+        statut, donnees = _appel('GET', '/v2/wallet-balances')
+        if statut >= 400:
+            raise ErreurPawaPay(f'Soldes PawaPay indisponibles (HTTP {statut}).')
+        iso2 = {conf[0]: pays for pays, conf in PAYS.items()}
+        lignes = donnees.get('balances') if isinstance(donnees, dict) else donnees
+        return [{'pays': iso2.get(str(l.get('country')), str(l.get('country'))),
+                 'montant': int(float(l.get('balance') or 0)), 'devise': str(l.get('currency') or '')}
+                for l in (lignes or []) if isinstance(l, dict)]
+
     def tester_connexion(self):
         if not self.est_configure():
             return [('', False, 'PAWAPAY_API_TOKEN manquant dans le .env.')]

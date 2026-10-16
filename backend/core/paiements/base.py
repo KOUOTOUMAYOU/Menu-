@@ -158,6 +158,11 @@ class Adaptateur:
         """« Bac à sable » / « Production » si l'agrégateur le distingue."""
         return ''
 
+    def soldes(self):
+        """[{'pays', 'montant', 'devise'}] disponibles pour les versements ;
+        [] si l'agrégateur ne l'expose pas. Lève une exception si injoignable."""
+        return []
+
     # ─── Versements ───
     retraits = False  # l'agrégateur sait-il verser vers un compte Mobile Money ?
 

@@ -172,6 +172,12 @@ class Campay(Adaptateur):
             return ''
         return 'Bac à sable' if 'demo.' in url_api() else 'Production'
 
+    def soldes(self):
+        statut, solde = _appel_authentifie('GET', '/balance/')
+        if statut >= 400 or solde.get('total_balance') is None:
+            raise ErreurCampay(_message_erreur(solde)[1])
+        return [{'pays': 'CM', 'montant': int(float(solde['total_balance'])), 'devise': solde.get('currency') or 'XAF'}]
+
     def tester_connexion(self):
         if not self.est_configure():
             return [('', False, 'Clés manquantes dans le .env (identifiants + clé webhook).')]

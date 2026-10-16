@@ -580,15 +580,36 @@ def communaute(request):
 
 
 # ─── FINANCES ────────────────────────────────────────────────
-MODES_VERSEMENT = {'mtn_money': 'MTN Mobile Money', 'orange_money': 'Orange Money', 'carte': 'Virement bancaire'}
+VIREMENT = 'carte'  # mode « virement bancaire » (traité à la main)
 DELAI_APRES_CHANGEMENT_COMPTE = timedelta(hours=24)
 
 
-def _compte_versement_invalide(mode, numero):
-    """Message d'erreur, ou '' si le compte de versement est acceptable."""
-    if mode not in MODES_VERSEMENT:
+def _modes_versement(resto):
+    """{code: libellé} proposés à ce restaurant : opérateurs Mobile Money de
+    son pays (selon les routes de retrait des agrégateurs), puis le virement."""
+    from core.paiements import routeur
+    pays_code, ville = routeur.lieu_du_restaurant(resto)
+    modes = routeur.operateurs_de_versement(pays_code, ville) or {
+        o['code']: o['nom'] for o in routeur.config()['operateurs'].values() if o['actif']}
+    return {**modes, VIREMENT: 'Virement bancaire'}
+
+
+def _libelle_mode(mode):
+    from core.paiements import routeur
+    if mode == VIREMENT:
+        return 'Virement bancaire'
+    op = routeur.config()['operateurs'].get(mode)
+    return op['nom'] if op else mode
+
+
+def _compte_versement_invalide(mode, numero, modes=None):
+    """Message d'erreur, ou '' si le compte de versement est acceptable.
+    `modes` : modes proposés (à l'enregistrement) ; sinon tout opérateur connu."""
+    from core.paiements import routeur
+    connus = modes if modes is not None else {**routeur.config()['operateurs'], VIREMENT: ''}
+    if mode not in connus:
         return 'Mode de versement inconnu.'
-    if mode == 'carte':
+    if mode == VIREMENT:
         return '' if 5 <= len(numero) <= 50 else 'Références bancaires invalides (5 à 50 caractères).'
     chiffres = ''.join(c for c in numero if c.isdigit())
     if not 8 <= len(chiffres) <= 15 or any(c not in '0123456789 +-.' for c in numero):
@@ -610,7 +631,7 @@ def _changer_compte_versement(request, resto):
     if not request.user.check_password(request.POST.get('mot_de_passe', '')):
         messages.error(request, 'Mot de passe incorrect — compte de versement inchangé.')
         return
-    erreur = _compte_versement_invalide(mode, numero)
+    erreur = _compte_versement_invalide(mode, numero, _modes_versement(resto))
     if erreur:
         messages.error(request, erreur)
         return
@@ -633,7 +654,7 @@ def _changer_compte_versement(request, resto):
         titre=f'Compte de versement {"modifié" if ancien else "enregistré"} — {resto.nom}',
         message='Vérifiez ce changement avant d’approuver les prochains retraits de ce restaurant.',
         niveau='avertissement' if ancien else 'info', categorie='securite',
-        details={'restaurant': resto.nom, 'mode': MODES_VERSEMENT[mode], 'ancien': ancien or '—', 'nouveau': numero},
+        details={'restaurant': resto.nom, 'mode': _libelle_mode(mode), 'ancien': ancien or '—', 'nouveau': numero},
         email=bool(ancien),
     )
     if ancien:
@@ -641,7 +662,7 @@ def _changer_compte_versement(request, resto):
         envoyer_email(
             request.user.email, '[MENU] Compte de versement modifié',
             f'Le compte de versement de « {resto.nom} » vient d’être remplacé par {numero} '
-            f'({MODES_VERSEMENT[mode]}). Les retraits sont suspendus 24 h.\n\n'
+            f'({_libelle_mode(mode)}). Les retraits sont suspendus 24 h.\n\n'
             'Si vous n’êtes pas à l’origine de ce changement, changez votre mot de passe et contactez le support MENU.',
         )
         messages.success(request, 'Compte de versement modifié. Par sécurité, les retraits sont suspendus 24 h.')
@@ -650,6 +671,7 @@ def _changer_compte_versement(request, resto):
 
 
 def _demander_retrait(request, resto):
+    from core.paiements.routeur import mode_pour_operateur
     try:
         montant = int(request.POST.get('montant', '0'))
     except ValueError:
@@ -674,7 +696,9 @@ def _demander_retrait(request, resto):
             # Toujours le compte enregistré : jamais un numéro saisi avec la demande.
             RetraitFonds.objects.create(
                 restaurant=resto, montant=montant,
-                mode_paiement=resto.versement_mode, numero_compte=resto.versement_numero,
+                mode_paiement=VIREMENT if resto.versement_mode == VIREMENT else mode_pour_operateur(resto.versement_mode),
+                operateur='' if resto.versement_mode == VIREMENT else resto.versement_mode,
+                numero_compte=resto.versement_numero,
             )
             messages.success(request, f'Demande de retrait de {montant} F enregistrée — traitement sous 48 h.')
 
@@ -723,8 +747,8 @@ def finances(request):
         'resto': resto,
         'solde': int(_solde_disponible(resto)),
         'gains_especes': int(gains_especes),
-        'modes_versement': MODES_VERSEMENT,
-        'versement_mode_libelle': MODES_VERSEMENT.get(resto.versement_mode, resto.versement_mode),
+        'modes_versement': _modes_versement(resto),
+        'versement_mode_libelle': _libelle_mode(resto.versement_mode),
         'retraits_suspendus_jusqua': _retraits_suspendus_jusqua(resto),
         'argent_gele': int(argent_gele),
         'nb_gele': nb_gele,

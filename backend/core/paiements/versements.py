@@ -255,3 +255,62 @@ def _notifier_livreur(paiement):
                      data={'type': 'paiement', 'paiement_id': paiement.pk})
     except Exception:
         pass
+
+
+# ─── Trésorerie de retrait (page admin des retraits) ─────────
+DUREE_CACHE_SOLDES_S = 120
+
+
+def tresorerie():
+    """Par pays : retraits restant à verser face aux soldes des agrégateurs qui
+    y versent (routes « retrait »). Les soldes sont mis en cache 2 min : la page
+    n'interroge pas les agrégateurs à chaque affichage.
+
+    [{'pays', 'a_verser', 'disponible', 'insuffisant', 'soldes': [{'agregateur', 'montant', 'devise', 'erreur'}]}]"""
+    from django.core.cache import cache
+    from core.models import RetraitFonds
+    cfg = routeur.config()
+    agregateurs_par_pays = {}
+    for pays, _ville, _op, code, _prio, sens in cfg['routes']:
+        if sens == 'retrait' and routeur.utilisable(code, cfg)[0]:
+            agregateurs_par_pays.setdefault(pays, set()).add(code)
+
+    a_verser = {}
+    for retrait in RetraitFonds.objects.filter(statut__in=('en_attente', 'approuve')).select_related('restaurant'):
+        pays = routeur.pays_code_de(retrait.restaurant.pays)
+        a_verser[pays] = a_verser.get(pays, 0) + int(retrait.montant)
+
+    soldes = {}
+    for code in sorted(set().union(*agregateurs_par_pays.values()) if agregateurs_par_pays else ()):
+        cle = f'paiement:soldes:{code}'
+        lignes = cache.get(cle)
+        if lignes is None:
+            try:
+                lignes = ADAPTATEURS[code].soldes()
+            except Exception as exc:
+                logger.warning('Soldes %s indisponibles : %s', code, exc)
+                lignes = {'erreur': str(exc)[:120] or 'injoignable'}
+            cache.set(cle, lignes, DUREE_CACHE_SOLDES_S)
+        soldes[code] = lignes
+
+    resultat = []
+    for pays in sorted(set(agregateurs_par_pays) | set(a_verser)):
+        lignes = []
+        for code in sorted(agregateurs_par_pays.get(pays, ())):
+            nom = ADAPTATEURS[code].nom
+            donnees = soldes.get(code)
+            if isinstance(donnees, dict):
+                lignes.append({'agregateur': nom, 'montant': None, 'devise': '', 'erreur': donnees['erreur']})
+                continue
+            du_pays = [s for s in donnees or [] if s['pays'] == pays]
+            if not du_pays:
+                lignes.append({'agregateur': nom, 'montant': None, 'devise': '', 'erreur': 'solde non communiqué'})
+            for s in du_pays:
+                lignes.append({'agregateur': nom, 'montant': s['montant'], 'devise': s['devise'], 'erreur': ''})
+        disponible = sum(l['montant'] for l in lignes if l['montant'] is not None)
+        connu = any(l['montant'] is not None for l in lignes)
+        resultat.append({
+            'pays': pays, 'a_verser': a_verser.get(pays, 0), 'disponible': disponible if connu else None,
+            'insuffisant': connu and disponible < a_verser.get(pays, 0), 'soldes': lignes,
+        })
+    return resultat
