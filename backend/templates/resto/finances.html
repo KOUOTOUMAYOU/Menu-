@@ -16,7 +16,7 @@
     <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></div>
     <div class="kpi-value" data-count="{{ solde }}" data-suffix=" F">0</div>
     <div class="kpi-label">Solde disponible</div>
-    <div class="kpi-sub">Retirable dès maintenant</div>
+    <div class="kpi-sub">{% if gains_especes %}Hors {{ gains_especes }} F payés en espèces (déjà reçus){% else %}Retirable dès maintenant{% endif %}</div>
   </div>
   <div class="kpi-card" style="--kpi-color:var(--accent-amber);--kpi-bg:var(--accent-amber-dim);--kpi-glow:var(--glow-amber);">
     <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
@@ -58,28 +58,56 @@
     <div class="chart-card-header">
       <div><div class="chart-title">Retirer mes gains</div><div class="chart-subtitle">Versement sous 48 h ouvrées</div></div>
     </div>
+    {% if resto.versement_numero %}
     <form method="post" style="display:flex;flex-direction:column;gap:14px;">
       {% csrf_token %}
       <div class="form-group" style="margin:0;">
         <label class="form-label">Montant (F) — max {{ solde }} F</label>
         <input type="number" name="montant" class="input-field" required min="1000" max="{{ solde }}" step="500" placeholder="Ex : 25 000">
       </div>
-      <div class="form-group" style="margin:0;">
-        <label class="form-label">Mode de versement</label>
-        <select name="mode_paiement" class="input-field">
-          <option value="mtn_money">MTN Mobile Money</option>
-          <option value="orange_money">Orange Money</option>
-          <option value="carte">Virement bancaire</option>
-        </select>
-      </div>
-      <div class="form-group" style="margin:0;">
-        <label class="form-label">Numéro de compte / téléphone</label>
-        <input type="text" name="numero_compte" class="input-field" required placeholder="Ex : 6 99 00 00 00">
-      </div>
-      <button type="submit" class="btn btn-primary" {% if solde < 1000 %}disabled title="Solde insuffisant (min. 1 000 F)"{% endif %}>
+      <p style="margin:0;font-size:0.85rem;color:var(--text-muted);">
+        Versé sur : <strong>{{ resto.versement_numero }}</strong> ({{ versement_mode_libelle }})
+      </p>
+      {% if retraits_suspendus_jusqua %}
+      <p style="margin:0;font-size:0.85rem;color:var(--accent-amber);">
+        Compte modifié récemment : retraits possibles à partir du {{ retraits_suspendus_jusqua|date:'d/m à H:i' }}.
+      </p>
+      {% endif %}
+      <button type="submit" class="btn btn-primary" {% if solde < 1000 or retraits_suspendus_jusqua %}disabled title="{% if retraits_suspendus_jusqua %}Retraits suspendus après changement de compte{% else %}Solde insuffisant (min. 1 000 F){% endif %}"{% endif %}>
         Demander le retrait
       </button>
     </form>
+    {% else %}
+    <p style="margin:0;font-size:0.85rem;color:var(--text-muted);">Enregistrez votre compte de versement ci-dessous pour pouvoir retirer vos gains.</p>
+    {% endif %}
+
+    <details style="margin-top:18px;" {% if not resto.versement_numero %}open{% endif %}>
+      <summary style="cursor:pointer;font-weight:600;">{% if resto.versement_numero %}Modifier le compte de versement{% else %}Compte de versement{% endif %}</summary>
+      <form method="post" style="display:flex;flex-direction:column;gap:14px;margin-top:12px;">
+        {% csrf_token %}
+        <input type="hidden" name="form" value="compte_versement">
+        <div class="form-group" style="margin:0;">
+          <label class="form-label">Mode de versement</label>
+          <select name="mode_paiement" class="input-field">
+            {% for code, nom in modes_versement.items %}
+            <option value="{{ code }}" {% if code == resto.versement_mode %}selected{% endif %}>{{ nom }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group" style="margin:0;">
+          <label class="form-label">Numéro de compte / téléphone</label>
+          <input type="text" name="numero_compte" class="input-field" required maxlength="50" value="{{ resto.versement_numero }}" placeholder="Ex : 6 99 00 00 00">
+        </div>
+        <div class="form-group" style="margin:0;">
+          <label class="form-label">Mot de passe du compte</label>
+          <input type="password" name="mot_de_passe" class="input-field" required autocomplete="current-password">
+        </div>
+        {% if resto.versement_numero %}
+        <p style="margin:0;font-size:0.8rem;color:var(--text-muted);">Par sécurité, un changement suspend les retraits pendant 24 h.</p>
+        {% endif %}
+        <button type="submit" class="btn btn-secondary">Enregistrer le compte</button>
+      </form>
+    </details>
   </div>
 </div>
 

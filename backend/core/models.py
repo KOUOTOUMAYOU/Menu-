@@ -108,6 +108,13 @@ class RestaurantProfile(models.Model):
     # par la commande recalculer_notes. Sert à servir une liste de restaurants
     # sans requête par restaurant — indispensable sous charge (voir plus bas).
     note_cache = models.DecimalField(max_digits=3, decimal_places=1, default=0)
+    # Compte de versement des retraits : enregistré une fois (mot de passe
+    # exigé), jamais saisi à chaque demande — un compte piraté ne doit pas
+    # pouvoir envoyer le solde vers un autre numéro. Après une modification,
+    # les retraits sont suspendus (voir resto_ws.DELAI_APRES_CHANGEMENT_COMPTE).
+    versement_mode = models.CharField(max_length=20, blank=True)
+    versement_numero = models.CharField(max_length=50, blank=True)
+    versement_modifie_le = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

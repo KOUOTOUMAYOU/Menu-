@@ -309,11 +309,114 @@ class RetraitRestaurantTests(BaseAudit):
             client=self.client_user, restaurant=self.resto, statut='livree',
             montant_total=6000, montant_restaurant=5000, paiement_confirme=True,
         )
+        self.resto.versement_mode, self.resto.versement_numero = 'mtn_money', '690000000'
+        self.resto.save()
         web = Client()
         web.force_login(self.patron)
         for _ in range(2):
-            web.post('/admin-panel/resto/finances/', {'montant': 3000, 'numero_compte': '690000000'})
+            web.post('/admin-panel/resto/finances/', {'montant': 3000})
         self.assertEqual(RetraitFonds.objects.filter(restaurant=self.resto).count(), 1)
+
+
+class CompteVersementTests(BaseAudit):
+    """Le numéro de versement est celui du profil, jamais celui saisi avec la demande."""
+
+    URL = '/admin-panel/resto/finances/'
+
+    def setUp(self):
+        super().setUp()
+        Commande.objects.create(client=self.client_user, restaurant=self.resto, statut='livree',
+                                montant_total=12000, montant_restaurant=10000, paiement_confirme=True)
+        self.web = Client()
+        self.web.force_login(self.patron)
+
+    def enregistrer(self, numero, mot_de_passe='x', mode='mtn_money'):
+        return self.web.post(self.URL, {'form': 'compte_versement', 'mode_paiement': mode,
+                                        'numero_compte': numero, 'mot_de_passe': mot_de_passe})
+
+    def test_retrait_refuse_sans_compte_enregistre(self):
+        self.web.post(self.URL, {'montant': 5000, 'numero_compte': '699999999'})
+        self.assertFalse(RetraitFonds.objects.exists())
+
+    def test_numero_saisi_avec_la_demande_ignore(self):
+        self.enregistrer('690112233')
+        self.web.post(self.URL, {'montant': 5000, 'mode_paiement': 'orange_money', 'numero_compte': '699999999'})
+        r = RetraitFonds.objects.get()
+        self.assertEqual((r.mode_paiement, r.numero_compte), ('mtn_money', '690112233'))
+
+    def test_mot_de_passe_exige(self):
+        self.enregistrer('690112233', mot_de_passe='faux')
+        self.resto.refresh_from_db()
+        self.assertEqual(self.resto.versement_numero, '')
+
+    def test_mode_et_numero_valides(self):
+        self.enregistrer('690112233', mode='nimporte_quoi')
+        self.enregistrer('abc')
+        self.resto.refresh_from_db()
+        self.assertEqual(self.resto.versement_numero, '')
+
+    def test_changement_de_compte_suspend_les_retraits(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from core.models import AlerteAdmin
+        self.enregistrer('690112233')
+        self.enregistrer('677000000')
+        self.resto.refresh_from_db()
+        self.assertEqual(self.resto.versement_numero, '677000000')
+        self.assertTrue(AlerteAdmin.objects.filter(categorie='securite', niveau='avertissement').exists())
+        self.web.post(self.URL, {'montant': 5000})
+        self.assertFalse(RetraitFonds.objects.exists())
+        RestaurantProfile.objects.filter(pk=self.resto.pk).update(
+            versement_modifie_le=timezone.now() - timedelta(hours=25))
+        self.web.post(self.URL, {'montant': 5000})
+        self.assertEqual(RetraitFonds.objects.get().numero_compte, '677000000')
+
+
+class SoldeHorsEspecesTests(BaseAudit):
+    def test_commande_payee_en_especes_non_retirable(self):
+        from core.views.resto_ws import _solde_disponible
+        especes = Commande.objects.create(client=self.client_user, restaurant=self.resto, statut='livree',
+                                          montant_total=12000, montant_restaurant=10000, paiement_confirme=True)
+        Transaction.objects.create(commande=especes, type='paiement_client', mode_paiement='especes',
+                                   montant=12000, statut='complete')
+        en_ligne = Commande.objects.create(client=self.client_user, restaurant=self.resto, statut='livree',
+                                           montant_total=6000, montant_restaurant=5000, paiement_confirme=True)
+        Transaction.objects.create(commande=en_ligne, type='paiement_client', mode_paiement='mtn_money',
+                                   montant=6000, statut='complete')
+        self.assertEqual(_solde_disponible(self.resto), 5000)
+
+
+class RetraitAdminConcurrenceTests(BaseAudit):
+    def test_approbation_deja_prise_ne_relance_pas_le_versement(self):
+        """Deux requêtes lisent « en attente » en même temps : la seconde perd
+        la transition en base et ne déclenche aucun versement."""
+        admin = User.objects.create_user(username='admin', password='x', role='admin')
+        retrait = RetraitFonds.objects.create(restaurant=self.resto, montant=2000, numero_compte='690000000')
+        web = Client()
+        web.force_login(admin)
+        reel_filter = RetraitFonds.objects.filter
+
+        def concurrent(*args, **kwargs):
+            qs = reel_filter(*args, **kwargs)
+            if 'statut__in' in kwargs:  # l'autre requête vient de prendre la transition
+                reel_filter(pk=retrait.pk).update(statut='approuve')
+            return qs
+
+        with patch('core.views.finances.executer_retrait') as ex, \
+                patch.object(RetraitFonds.objects, 'filter', side_effect=concurrent):
+            web.post('/admin-panel/finances/retraits/', {'retrait_id': retrait.pk, 'action': 'approuver'})
+        ex.assert_not_called()
+
+    def test_echec_du_versement_remet_en_attente(self):
+        from core.payout import PayoutResult
+        admin = User.objects.create_user(username='admin', password='x', role='admin')
+        retrait = RetraitFonds.objects.create(restaurant=self.resto, montant=2000, numero_compte='690000000')
+        web = Client()
+        web.force_login(admin)
+        with patch('core.views.finances.executer_retrait', return_value=PayoutResult(False, 'echec', message='refusé')):
+            web.post('/admin-panel/finances/retraits/', {'retrait_id': retrait.pk, 'action': 'approuver'})
+        retrait.refresh_from_db()
+        self.assertEqual(retrait.statut, 'en_attente')
 
 
 class PaiementConfirmeParDefautTests(BaseAudit):

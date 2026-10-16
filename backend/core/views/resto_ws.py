@@ -12,14 +12,14 @@ from core.temps_reel import messages_lus
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Sum, Count, Q, Prefetch
+from django.db.models import Sum, Count, Q, Prefetch, Exists, OuterRef
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.utils import timezone
 
 from core.models import (
     User, RestaurantProfile, Plat, PlatImage, Categorie, Commande, Livraison,
-    Conversation, Message, Favori, Abonnement, RetraitFonds, AuditLog,
+    Conversation, Message, Favori, Abonnement, RetraitFonds, AuditLog, Transaction,
     RestaurantMedia, Reservation,
     Publication, PublicationMedia, PublicationCommentaire, PublicationLike,
     GroupeComplement, OptionComplement, ElementInclus, MomentRepas,
@@ -58,13 +58,22 @@ def resto_required(view):
     return wrapper
 
 
+def _payees_via_plateforme(commandes):
+    """Exclut les commandes réglées en espèces (paiement à la livraison,
+    commandes partenaires) : leur argent n'a jamais transité par la
+    plateforme, le restaurant l'a déjà reçu — il ne peut pas le retirer."""
+    especes = Transaction.objects.filter(commande=OuterRef('pk'), type='paiement_client', mode_paiement='especes')
+    return commandes.filter(~Exists(especes))
+
+
 def _solde_disponible(resto):
-    """Gains cumulés (commandes livrées ou récupérées sur place) − retraits non
-    refusés − part des remboursements clients imputée au restaurant (litiges)."""
+    """Gains cumulés (commandes payées en ligne, livrées ou récupérées sur
+    place) − retraits non refusés − part des remboursements clients imputée
+    au restaurant (litiges)."""
     from core.paiements.remboursements import part_restaurant_imputee
-    gains = resto.commandes.filter(
+    gains = _payees_via_plateforme(resto.commandes.filter(
         statut__in=Commande.STATUTS_FINALISES,
-    ).aggregate(t=Sum('montant_restaurant'))['t'] or 0
+    )).aggregate(t=Sum('montant_restaurant'))['t'] or 0
     retire = resto.retraits.exclude(statut='refuse').aggregate(t=Sum('montant'))['t'] or 0
     return float(gains) - float(retire) - part_restaurant_imputee(resto)
 
@@ -571,46 +580,130 @@ def communaute(request):
 
 
 # ─── FINANCES ────────────────────────────────────────────────
+MODES_VERSEMENT = {'mtn_money': 'MTN Mobile Money', 'orange_money': 'Orange Money', 'carte': 'Virement bancaire'}
+DELAI_APRES_CHANGEMENT_COMPTE = timedelta(hours=24)
+
+
+def _compte_versement_invalide(mode, numero):
+    """Message d'erreur, ou '' si le compte de versement est acceptable."""
+    if mode not in MODES_VERSEMENT:
+        return 'Mode de versement inconnu.'
+    if mode == 'carte':
+        return '' if 5 <= len(numero) <= 50 else 'Références bancaires invalides (5 à 50 caractères).'
+    chiffres = ''.join(c for c in numero if c.isdigit())
+    if not 8 <= len(chiffres) <= 15 or any(c not in '0123456789 +-.' for c in numero):
+        return 'Numéro Mobile Money invalide.'
+    return ''
+
+
+def _retraits_suspendus_jusqua(resto):
+    """Fin de la suspension des retraits après un changement de compte, ou None."""
+    if not resto.versement_modifie_le:
+        return None
+    fin = resto.versement_modifie_le + DELAI_APRES_CHANGEMENT_COMPTE
+    return fin if fin > timezone.now() else None
+
+
+def _changer_compte_versement(request, resto):
+    mode = request.POST.get('mode_paiement', '')
+    numero = ' '.join(request.POST.get('numero_compte', '').split())
+    if not request.user.check_password(request.POST.get('mot_de_passe', '')):
+        messages.error(request, 'Mot de passe incorrect — compte de versement inchangé.')
+        return
+    erreur = _compte_versement_invalide(mode, numero)
+    if erreur:
+        messages.error(request, erreur)
+        return
+    if (mode, numero) == (resto.versement_mode, resto.versement_numero):
+        messages.info(request, 'Compte de versement inchangé.')
+        return
+    ancien = resto.versement_numero
+    resto.versement_mode, resto.versement_numero = mode, numero
+    # Premier enregistrement : pas de délai. Remplacement d'un compte existant :
+    # retraits suspendus, le temps que le vrai titulaire soit prévenu.
+    resto.versement_modifie_le = timezone.now() if ancien else None
+    resto.save(update_fields=['versement_mode', 'versement_numero', 'versement_modifie_le'])
+    AuditLog.objects.create(
+        user=request.user, action='COMPTE_VERSEMENT_MODIFIE', model_name='RestaurantProfile',
+        object_id=str(resto.pk), description={'mode': mode, 'ancien': ancien, 'nouveau': numero},
+        ip_address=request.META.get('REMOTE_ADDR'),
+    )
+    from core.paiements import alertes
+    alertes.alerter(
+        titre=f'Compte de versement {"modifié" if ancien else "enregistré"} — {resto.nom}',
+        message='Vérifiez ce changement avant d’approuver les prochains retraits de ce restaurant.',
+        niveau='avertissement' if ancien else 'info', categorie='securite',
+        details={'restaurant': resto.nom, 'mode': MODES_VERSEMENT[mode], 'ancien': ancien or '—', 'nouveau': numero},
+        email=bool(ancien),
+    )
+    if ancien:
+        from core.emailing import envoyer_email
+        envoyer_email(
+            request.user.email, '[MENU] Compte de versement modifié',
+            f'Le compte de versement de « {resto.nom} » vient d’être remplacé par {numero} '
+            f'({MODES_VERSEMENT[mode]}). Les retraits sont suspendus 24 h.\n\n'
+            'Si vous n’êtes pas à l’origine de ce changement, changez votre mot de passe et contactez le support MENU.',
+        )
+        messages.success(request, 'Compte de versement modifié. Par sécurité, les retraits sont suspendus 24 h.')
+    else:
+        messages.success(request, 'Compte de versement enregistré.')
+
+
+def _demander_retrait(request, resto):
+    try:
+        montant = int(request.POST.get('montant', '0'))
+    except ValueError:
+        montant = 0
+    # Verrou sur le restaurant le temps de contrôler le solde ET de créer
+    # le retrait : deux demandes simultanées (double clic, deux onglets)
+    # passaient sinon toutes deux le contrôle et dépassaient le solde.
+    with transaction.atomic():
+        resto = RestaurantProfile.objects.select_for_update().get(pk=resto.pk)
+        solde = _solde_disponible(resto)
+        suspendu = _retraits_suspendus_jusqua(resto)
+        if not resto.versement_numero or _compte_versement_invalide(resto.versement_mode, resto.versement_numero):
+            messages.error(request, 'Enregistrez d’abord votre compte de versement.')
+        elif suspendu:
+            messages.error(request, f'Compte de versement modifié récemment : retraits possibles à partir du '
+                                    f'{timezone.localtime(suspendu):%d/%m à %H:%M}.')
+        elif montant < 1000:
+            messages.error(request, 'Montant minimum de retrait : 1 000 F.')
+        elif montant > solde:
+            messages.error(request, f'Solde insuffisant ({int(solde)} F disponibles).')
+        else:
+            # Toujours le compte enregistré : jamais un numéro saisi avec la demande.
+            RetraitFonds.objects.create(
+                restaurant=resto, montant=montant,
+                mode_paiement=resto.versement_mode, numero_compte=resto.versement_numero,
+            )
+            messages.success(request, f'Demande de retrait de {montant} F enregistrée — traitement sous 48 h.')
+
+
 @resto_required
 def finances(request):
     resto = request.resto
 
     if request.method == 'POST':
-        try:
-            montant = int(request.POST.get('montant', '0'))
-        except ValueError:
-            montant = 0
-        # Verrou sur le restaurant le temps de contrôler le solde ET de créer
-        # le retrait : deux demandes simultanées (double clic, deux onglets)
-        # passaient sinon toutes deux le contrôle et dépassaient le solde.
-        with transaction.atomic():
-            RestaurantProfile.objects.select_for_update().get(pk=resto.pk)
-            solde = _solde_disponible(resto)
-            if montant < 1000:
-                messages.error(request, 'Montant minimum de retrait : 1 000 F.')
-            elif montant > solde:
-                messages.error(request, f'Solde insuffisant ({int(solde)} F disponibles).')
-            else:
-                RetraitFonds.objects.create(
-                    restaurant=resto, montant=montant,
-                    mode_paiement=request.POST.get('mode_paiement', 'mtn_money'),
-                    numero_compte=request.POST.get('numero_compte', ''),
-                )
-                messages.success(request, f'Demande de retrait de {montant} F enregistrée — traitement sous 48 h.')
+        if request.POST.get('form') == 'compte_versement':
+            _changer_compte_versement(request, resto)
+        else:
+            _demander_retrait(request, resto)
         return redirect('core:resto_finances')
 
     # « Livrées » au sens comptable = livrées par un livreur OU récupérées sur
     # place (commande à emporter validée par le restaurant via le code de retrait).
     livrees = resto.commandes.filter(statut__in=Commande.STATUTS_FINALISES)
+    gains_especes = livrees.exclude(pk__in=_payees_via_plateforme(livrees).values('pk')) \
+        .aggregate(t=Sum('montant_restaurant'))['t'] or 0
     gains_total = livrees.aggregate(t=Sum('montant_restaurant'))['t'] or 0
     commission_total = livrees.aggregate(t=Sum('commission_eeuez'))['t'] or 0
     # Argent gelé : commandes payées mais pas encore livrées / récupérées (en cours).
     # Le montant n'entre dans le solde disponible qu'à la confirmation de réception
     # (livraison) ou à la saisie du code de retrait (à emporter).
     EN_COURS = ['en_attente', 'acceptee', 'en_preparation', 'prete', 'en_livraison']
-    argent_gele = resto.commandes.filter(statut__in=EN_COURS, paiement_confirme=True) \
-        .aggregate(t=Sum('montant_restaurant'))['t'] or 0
-    nb_gele = resto.commandes.filter(statut__in=EN_COURS, paiement_confirme=True).count()
+    geles = _payees_via_plateforme(resto.commandes.filter(statut__in=EN_COURS, paiement_confirme=True))
+    argent_gele = geles.aggregate(t=Sum('montant_restaurant'))['t'] or 0
+    nb_gele = geles.count()
     today = timezone.localdate()
     debut, fin = bornes_mois(today.year, today.month)
     gains_mois = livrees.filter(created_at__gte=debut, created_at__lt=fin) \
@@ -629,6 +722,10 @@ def finances(request):
     return render(request, 'resto/finances.html', {
         'resto': resto,
         'solde': int(_solde_disponible(resto)),
+        'gains_especes': int(gains_especes),
+        'modes_versement': MODES_VERSEMENT,
+        'versement_mode_libelle': MODES_VERSEMENT.get(resto.versement_mode, resto.versement_mode),
+        'retraits_suspendus_jusqua': _retraits_suspendus_jusqua(resto),
         'argent_gele': int(argent_gele),
         'nb_gele': nb_gele,
         'gains_total': int(gains_total),

@@ -72,28 +72,38 @@ def retraits_view(request):
             'approuver': ('en_attente',),
             'payer': ('en_attente', 'approuve'),
         }
-        if retrait.statut not in etats_permis.get(action, ()):
+        permis = etats_permis.get(action, ())
+        if retrait.statut not in permis:
             messages.error(request, f'Action impossible : le retrait #{retrait.pk} est « {retrait.get_statut_display()} ».')
             return redirect('core:admin_retraits')
-        if action == 'refuser':
-            retrait.statut = 'refuse'
-            retrait.processed_at = timezone.now()
-            retrait.save(update_fields=['statut', 'processed_at'])
-            messages.info(request, f'Retrait #{retrait.pk} refusé.')
-        elif action == 'payer':
+        if action == 'payer' and not retrait.restaurant.is_verified:
             # Confirmation manuelle du versement par l'admin — même garde
             # KYC que le décaissement auto (executer_retrait) : un restaurant
             # non vérifié ne doit jamais être payé, décaissement manuel ou pas.
-            if not retrait.restaurant.is_verified:
-                messages.error(request, f"Restaurant « {retrait.restaurant.nom} » non vérifié — validez-le avant tout versement.")
-                return redirect('core:admin_retraits')
-            retrait.statut = 'paye'
-            retrait.processed_at = timezone.now()
-            retrait.save(update_fields=['statut', 'processed_at'])
+            messages.error(request, f"Restaurant « {retrait.restaurant.nom} » non vérifié — validez-le avant tout versement.")
+            return redirect('core:admin_retraits')
+        # Transition PRISE en base (UPDATE conditionnel, atomique) : de deux
+        # requêtes simultanées (double clic, deux admins), une seule passe — la
+        # lecture ci-dessus ne suffit pas, les deux y voient « en attente » et
+        # chaque versement part avec un identifiant neuf chez l'agrégateur.
+        nouveau = {'refuser': 'refuse', 'payer': 'paye', 'approuver': 'approuve'}[action]
+        champs = {'statut': nouveau}
+        if action != 'approuver':
+            champs['processed_at'] = timezone.now()
+        if not RetraitFonds.objects.filter(pk=retrait.pk, statut__in=permis).update(**champs):
+            messages.error(request, f'Retrait #{retrait.pk} déjà en cours de traitement.')
+            return redirect('core:admin_retraits')
+        if action == 'refuser':
+            messages.info(request, f'Retrait #{retrait.pk} refusé.')
+        elif action == 'payer':
             messages.success(request, f'Retrait #{retrait.pk} marqué comme payé ({retrait.montant} F).')
         elif action == 'approuver':
+            retrait.statut = 'approuve'
             # Décaissement auto (CamerPay) si activé, sinon simple approbation manuelle
             result = executer_retrait(retrait)
+            if result.status == 'echec':
+                # Aucun argent parti : le retrait redevient « en attente » (nouvelle tentative possible)
+                RetraitFonds.objects.filter(pk=retrait.pk, statut='approuve').update(statut='en_attente')
             if result.status == 'paye':
                 messages.success(request, f'Retrait #{retrait.pk} versé ({retrait.montant} F).')
             elif result.status == 'en_attente':
