@@ -15,7 +15,7 @@ from django.utils import timezone
 from core.models import TentativePaiement
 from core.paiements import alertes
 from core.paiements.traitement import verifier_tentative
-from core.paiements.versements import verifier_tentative_versement
+from core.paiements.versements import agregateurs_sans_verification, verifier_tentative_versement
 
 AGE_MINIMUM = timedelta(minutes=3)      # laisse au webhook le temps d'arriver
 AGE_MAXIMUM = timedelta(hours=48)       # au-delà, l'opérateur a abandonné
@@ -39,7 +39,8 @@ class Command(BaseCommand):
         # Versements : même sans référence agrégateur (réponse perdue), on
         # retrouve le versement par notre identifiant externe.
         versements = {'verifies': 0, 'verses': 0, 'echoues': 0}
-        for tentative in en_attente.filter(sens='retrait')[:LOT_MAX]:
+        manuels = agregateurs_sans_verification()
+        for tentative in en_attente.filter(sens='retrait').exclude(agregateur__in=manuels)[:LOT_MAX]:
             statut = verifier_tentative_versement(tentative)
             versements['verifies'] += 1
             versements['verses'] += statut == 'paye'
@@ -55,10 +56,20 @@ class Command(BaseCommand):
             elif statut in ('echouee', 'remboursee'):
                 bilan['echoues'] += 1
 
-        versements_bloques = TentativePaiement.objects.filter(
+        retraits_anciens = TentativePaiement.objects.filter(
             sens='retrait', statut='en_attente', created_at__lte=maintenant - SEUIL_ALERTE,
             created_at__gte=maintenant - AGE_MAXIMUM,
-        ).count()
+        )
+        versements_bloques = retraits_anciens.exclude(agregateur__in=manuels).count()
+        a_confirmer = retraits_anciens.filter(agregateur__in=manuels).count()
+        if a_confirmer:
+            alertes.alerter(
+                titre=f'{a_confirmer} versement(s) à confirmer à la main',
+                message=("Ces versements passent par un agrégateur sans suivi automatique (CamerPay). "
+                         "Vérifiez-les dans son tableau de bord, puis marquez le retrait « payé »."),
+                niveau='avertissement', details={'versements_a_confirmer': a_confirmer},
+                cle_anti_rafale='versements-a-confirmer',
+            )
         if versements_bloques:
             alertes.alerter(
                 titre=f'{versements_bloques} versement(s) sans résultat depuis plus de 45 min',

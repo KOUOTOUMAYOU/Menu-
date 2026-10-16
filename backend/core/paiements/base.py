@@ -171,8 +171,13 @@ class Adaptateur:
     def verser(self, demande: 'DemandeVersement') -> 'ResultatVersement':
         raise NotImplementedError
 
-    def verifier_versement(self, tentative) -> 'Optional[ResultatVersement]':
-        """Statut réel d'un versement (VERSE / ECHEC / EN_COURS), None si inconnu."""
+    # False : l'agrégateur n'expose pas le statut d'un versement (CamerPay,
+    # batch soumis à approbation) — l'admin le confirme à la main.
+    versements_verifiables = True
+
+    def verifier_versement(self, tentative, demande=None) -> 'Optional[ResultatVersement]':
+        """Statut réel d'un versement (VERSE / ECHEC / EN_COURS), None si inconnu.
+        `demande` : la demande d'origine, pour un renvoi idempotent si la réponse s'est perdue."""
         return None
 
     def couvre(self, pays_code, operateur):

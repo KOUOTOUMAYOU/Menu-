@@ -96,6 +96,8 @@ def retraits_view(request):
         if action == 'refuser':
             messages.info(request, f'Retrait #{retrait.pk} refusé.')
         elif action == 'payer':
+            from core.paiements.versements import cloturer_versements_manuels
+            cloturer_versements_manuels(f'PAYOUT-{retrait.pk}')
             messages.success(request, f'Retrait #{retrait.pk} marqué comme payé ({retrait.montant} F).')
         elif action == 'approuver':
             retrait.statut = 'approuve'

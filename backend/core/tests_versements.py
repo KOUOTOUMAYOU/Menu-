@@ -334,3 +334,72 @@ class AdminRetraitsTests(BaseVersement):
         with self.settings(CAMERPAY_TOKEN='t', CAMERPAY_CALLBACK_SECRET='s'):
             self.web.post('/admin-panel/paiements/bascule/', {'sens': 'retrait', 'pays': 'CM', 'agregateur': 'camerpay'})
         self.assertFalse(RoutePaiement.objects.filter(sens='retrait', agregateur__code='camerpay').exists())
+
+
+class VersementsAuditTests(BaseVersement):
+    """Versements CamerPay sans suivi, virement bancaire, webhook pendant l'appel."""
+
+    def tentative_camerpay(self, minutes=60):
+        from datetime import timedelta
+        from django.utils import timezone
+        t = TentativePaiement.objects.create(
+            sens='retrait', reference=f'PAYOUT-{self.retrait.pk}', objet='retrait_restaurant', agregateur='camerpay',
+            montant=20000, pays_code='CM', statut='en_attente', provider_reference='batch-1')
+        TentativePaiement.objects.filter(pk=t.pk).update(created_at=timezone.now() - timedelta(minutes=minutes))
+        return t
+
+    def test_versement_camerpay_verifie_sans_erreur_ni_appel(self):
+        t = self.tentative_camerpay()
+        with self.assertNoLogs('core.paiements.versements', level='ERROR'):
+            self.assertIsNone(verifier_tentative_versement(t))
+
+    def test_versement_camerpay_alerte_a_confirmer_puis_cloture_par_l_admin(self):
+        from io import StringIO
+        from django.core.management import call_command
+        t = self.tentative_camerpay()
+        call_command('verifier_paiements', stdout=StringIO())
+        titres = list(AlerteAdmin.objects.values_list('titre', flat=True))
+        self.assertTrue(any('à confirmer à la main' in x for x in titres), titres)
+        self.assertFalse(any('sans résultat' in x for x in titres), titres)
+
+        admin = User.objects.create_user(username='adm@v.cm', password='x', role='admin')
+        web = Client()
+        web.force_login(admin)
+        web.post('/admin-panel/finances/retraits/', {'retrait_id': self.retrait.pk, 'action': 'payer'})
+        t.refresh_from_db()
+        self.assertEqual(t.statut, 'complete')
+
+    def test_virement_bancaire_jamais_envoye_a_un_agregateur(self):
+        self.retrait.mode_paiement, self.retrait.numero_compte = 'carte', 'CM21 10005 00001 0123456789'
+        self.retrait.save()
+        with self.settings(CAMERPAY_PAYOUT_ENABLED=True, CAMERPAY_TOKEN='t'), \
+                patch('core.payout.initier_payout_batch') as batch:
+            res = executer_retrait(self.retrait)
+        batch.assert_not_called()
+        self.assertEqual(self.api.appels, [])
+        self.retrait.refresh_from_db()
+        self.assertEqual((res.status, self.retrait.statut), ('en_attente', 'approuve'))
+        self.assertIn('Virement bancaire', self.retrait.payout_message)
+
+    def test_hors_cameroun_sans_route_pas_de_camerpay(self):
+        self.resto.pays = 'Sénégal'
+        self.resto.save()
+        with self.settings(CAMERPAY_PAYOUT_ENABLED=True, CAMERPAY_TOKEN='t'), \
+                patch('core.payout.initier_payout_batch') as batch:
+            res = executer_retrait(self.retrait)
+        batch.assert_not_called()
+        self.assertEqual(res.status, 'en_attente')
+
+    def test_webhook_arrive_pendant_l_appel_n_est_pas_ecrase(self):
+        from core.paiements.base import EN_COURS, ResultatVersement
+
+        def verse_instantanement(**kwargs):
+            # Le webhook « versé » est traité avant que la réponse ne revienne.
+            RetraitFonds.objects.filter(pk=self.retrait.pk).update(statut='paye', payout_message='Versé via Campay.')
+            return ResultatVersement(EN_COURS, provider_reference='cp-w-1'), 'campay'
+
+        with patch('core.paiements.versements.verser', side_effect=verse_instantanement):
+            executer_retrait(self.retrait)
+        self.retrait.refresh_from_db()
+        self.assertEqual((self.retrait.statut, self.retrait.payout_message, self.retrait.agregateur),
+                         ('paye', 'Versé via Campay.', 'campay'))

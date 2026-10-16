@@ -133,31 +133,58 @@ def executer_retrait(retrait):
     from .paiements.routeur import lieu_du_restaurant
     pays_code, ville = lieu_du_restaurant(retrait.restaurant)
     reference = f'PAYOUT-{retrait.pk}'
-    result, code = verser_par_agregateur(
-        objet='retrait_restaurant', reference=reference, montant=int(retrait.montant),
-        pays_code=pays_code, ville=ville, mode=retrait.mode_paiement, telephone=retrait.numero_compte,
-        beneficiaire=retrait.restaurant.nom, motif=f'Retrait MENU #{retrait.pk}',
-    )
+    statut_avant = retrait.statut
+    if retrait.mode_paiement not in OPERATEUR_CAMERPAY and retrait.mode_paiement != 'mobile_money':
+        # Virement bancaire : aucun agrégateur ne le gère, jamais d'envoi automatique
+        # (un numéro de compte bancaire n'est pas un numéro Mobile Money).
+        result, code = PayoutResult(True, 'en_attente', reference,
+                                    'Virement bancaire — à effectuer à la main, puis marquer « payé ».'), None
+    else:
+        result, code = verser_par_agregateur(
+            objet='retrait_restaurant', reference=reference, montant=int(retrait.montant),
+            pays_code=pays_code, ville=ville, mode=retrait.mode_paiement, telephone=retrait.numero_compte,
+            beneficiaire=retrait.restaurant.nom, motif=f'Retrait MENU #{retrait.pk}',
+        )
     if result is None:
-        # Aucune route de retrait configurée : décaissement historique (manuel / CamerPay)
+        # Aucune route de retrait utilisable : décaissement historique. CamerPay
+        # ne couvre que le Cameroun (MTN / Orange) ; ailleurs, versement manuel.
         provider = get_payout_provider()
+        operateur = OPERATEUR_CAMERPAY.get(retrait.mode_paiement, '')
+        if pays_code != 'CM' or not operateur:
+            provider = ManualPayoutProvider()
         result = provider.send(
             phone=retrait.numero_compte,
             amount=int(retrait.montant),
-            operator=OPERATEUR_CAMERPAY.get(retrait.mode_paiement, ''),
+            operator=operateur,
             reference=retrait.payout_reference or reference,
             reason=f'Retrait restaurant #{retrait.restaurant_id}',
         )
-    retrait.agregateur = code or ''
-
-    retrait.payout_reference = result.reference or reference
-    retrait.payout_message = (result.message or '')[:250]
-    if result.status == 'paye':
-        retrait.statut = 'paye'
-        retrait.processed_at = timezone.now()
-    elif result.status == 'en_attente':
-        # Versement en cours (auto) OU à faire à la main (manuel) → « approuvé »
-        retrait.statut = 'approuve'
-    # 'echec' → on laisse le statut inchangé pour permettre une nouvelle tentative
-    retrait.save(update_fields=['statut', 'processed_at', 'payout_reference', 'payout_message', 'agregateur'])
+    _enregistrer_resultat(retrait, result, code or '', reference, statut_avant)
     return result
+
+
+def _enregistrer_resultat(retrait, result, code, reference, statut_avant):
+    """Reporte le résultat sur le retrait. Le webhook de l'agrégateur peut avoir
+    tranché PENDANT l'appel (versement instantané) : son statut fait alors foi,
+    on ne l'écrase pas avec celui, plus ancien, de la réponse."""
+    from django.db import transaction
+    from .models import RetraitFonds
+    with transaction.atomic():
+        actuel = RetraitFonds.objects.select_for_update().get(pk=retrait.pk)
+        retrait.agregateur = code
+        retrait.payout_reference = result.reference or reference
+        champs = ['payout_reference', 'agregateur']
+        if actuel.statut != statut_avant:
+            retrait.statut, retrait.processed_at = actuel.statut, actuel.processed_at
+            retrait.payout_message = actuel.payout_message
+        else:
+            retrait.payout_message = (result.message or '')[:250]
+            champs += ['statut', 'processed_at', 'payout_message']
+            if result.status == 'paye':
+                retrait.statut = 'paye'
+                retrait.processed_at = timezone.now()
+            elif result.status == 'en_attente':
+                # Versement en cours (auto) OU à faire à la main (manuel) → « approuvé »
+                retrait.statut = 'approuve'
+            # 'echec' → on laisse le statut inchangé pour permettre une nouvelle tentative
+        retrait.save(update_fields=champs)

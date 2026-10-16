@@ -86,6 +86,8 @@ class CamerPay(Adaptateur):
                                  statut=api.STATUT_PAR_CAMERPAY.get(statut), brut={'status': statut})
 
     # ─── Versements (POST /payouts/batch, historique) ───
+    versements_verifiables = False  # aucun statut de batch exposé : confirmation manuelle
+
     @property
     def retraits(self):
         # Décaissement CamerPay seulement s'il a été explicitement activé

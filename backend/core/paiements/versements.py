@@ -143,10 +143,23 @@ def _demande_pour(tentative):
     )
 
 
+def agregateurs_sans_verification():
+    return [code for code, ad in ADAPTATEURS.items() if not ad.versements_verifiables]
+
+
+def cloturer_versements_manuels(reference):
+    """L'admin a confirmé à la main un versement qu'aucune API ne peut
+    vérifier (CamerPay) : sa tentative quitte « en attente » (fin des alertes)."""
+    from core.models import TentativePaiement
+    TentativePaiement.objects.filter(
+        sens='retrait', reference=reference, statut='en_attente', agregateur__in=agregateurs_sans_verification(),
+    ).update(statut='complete', updated_at=timezone.now())
+
+
 def verifier_tentative_versement(tentative):
     """Relit le statut d'un versement en attente et l'applique s'il est définitif."""
     ad = adaptateur(tentative.agregateur)
-    if not ad or not ad.implemente:
+    if not ad or not ad.implemente or not ad.versements_verifiables:
         return None
     try:
         resultat = ad.verifier_versement(tentative, _demande_pour(tentative))

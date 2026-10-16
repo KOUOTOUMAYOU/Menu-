@@ -96,6 +96,8 @@ def paiement_action(request, pk):
         paiement.statut = 'paye'
         paiement.processed_at = timezone.now()
         paiement.save(update_fields=['statut', 'processed_at'])
+        from core.paiements.versements import cloturer_versements_manuels
+        cloturer_versements_manuels(f'PAYLIV-{paiement.pk}')
         messages.success(request, f'Paiement #{paiement.pk} marqué payé.')
     elif action == 'refuser':
         paiement.statut = 'refuse'
