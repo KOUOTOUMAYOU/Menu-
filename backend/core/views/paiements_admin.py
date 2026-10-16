@@ -342,12 +342,37 @@ def _operateurs_du_pays(pays_code):
     reglages = {r.operateur_id: r for r in OperateurPays.objects.filter(pays_code=pays_code)}
     routes = dict(RoutePaiement.objects.filter(pays_code=pays_code, actif=True)
                   .values_list('operateur_id').annotate(n=Count('id')).values_list('operateur_id', 'n'))
+    etats = {a.code: a for a in Agregateur.objects.all()}
     lignes = []
     for op in Operateur.objects.filter(actif=True):
         reglage = reglages.get(op.pk)
+        agregateurs = _agregateurs_capables(pays_code, op.code, etats)
         lignes.append({'op': op, 'autorise': bool(reglage and reglage.actif),
-                       'format': reglage.format_numero if reglage else '', 'nb_routes': routes.get(op.pk, 0)})
-    return lignes
+                       'format': reglage.format_numero if reglage else '', 'nb_routes': routes.get(op.pk, 0),
+                       'agregateurs': agregateurs, 'gerable': bool(agregateurs)})
+    # Opérateurs gérables d'abord : ceux qu'aucun agrégateur ne sait traiter ici sont en fin de liste, grisés
+    return sorted(lignes, key=lambda l: not l['gerable'])
+
+
+def _agregateurs_capables(pays_code, operateur_code, etats):
+    """Agrégateurs intégrés capables de traiter cet opérateur dans ce pays,
+    avec ce qui leur manque éventuellement pour être utilisés."""
+    capables = []
+    for code, ad in ADAPTATEURS.items():
+        if not ad.implemente or not ad.couvre(pays_code, operateur_code):
+            continue
+        etat = etats.get(code)
+        if not ad.est_configure_pour(pays_code):
+            manque = 'clés absentes pour ce pays'
+        elif not etat or not etat.actif:
+            manque = 'désactivé'
+        elif etat.en_maintenance:
+            manque = 'en maintenance'
+        else:
+            manque = ''
+        capables.append({'code': code, 'nom': ad.nom, 'pret': not manque, 'manque': manque,
+                         'retraits': ad.retraits})
+    return capables
 
 
 def _enregistrer_operateurs_pays(request):
@@ -356,17 +381,23 @@ def _enregistrer_operateurs_pays(request):
         messages.error(request, 'Pays inconnu.')
         return
     coches = set(request.POST.getlist('autorise'))
-    autorises = []
+    autorises, ignores = [], []
     for op in Operateur.objects.filter(actif=True):
         reglage, _ = OperateurPays.objects.get_or_create(pays_code=pays_code, operateur=op,
                                                          defaults={'actif': False})
         reglage.actif = str(op.pk) in coches
+        if reglage.actif and not any(ad.implemente and ad.couvre(pays_code, op.code) for ad in ADAPTATEURS.values()):
+            # Aucun agrégateur ne sait le traiter ici : l'autoriser ne servirait à rien
+            reglage.actif = False
+            ignores.append(op.nom)
         reglage.format_numero = (request.POST.get(f'format_{op.pk}') or '').strip()[:40]
         reglage.save()
         if reglage.actif:
             autorises.append(op.code)
     _journal(request, 'PAIEMENT_OPERATEURS_PAYS', None, {'pays': pays_code, 'autorises': autorises})
     messages.success(request, f'{PAYS_NOMS[pays_code]} : {len(autorises)} opérateur(s) autorisé(s).')
+    if ignores:
+        messages.warning(request, f'Non autorisé(s), aucun agrégateur ne les gère dans ce pays : {", ".join(ignores)}.')
 
 
 # ─── Journal ─────────────────────────────────────────────────

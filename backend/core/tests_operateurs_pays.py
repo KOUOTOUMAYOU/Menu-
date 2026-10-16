@@ -68,6 +68,24 @@ class OperateursParPaysTests(TestCase):
         self.assertEqual([(o['code'], o['format_numero']) for o in rep['operateurs']], [('wave', '07 00 00 00 00')])
         self.assertTrue(rep['operateurs'][0]['logo'].endswith('.png'))
 
+    def test_operateur_qu_aucun_agregateur_ne_gere_ne_peut_pas_etre_autorise(self):
+        mpesa = Operateur.objects.get(code='mpesa')  # aucun agrégateur intégré ne le traite en Côte d'Ivoire
+        orange = Operateur.objects.get(code='orange_money')
+        rep = self.web.post('/admin-panel/paiements/referentiels/', {
+            'quoi': 'operateurs_pays', 'pays_code': 'CI', 'autorise': [mpesa.pk, orange.pk]}, follow=True)
+        self.assertFalse(OperateurPays.objects.get(pays_code='CI', operateur=mpesa).actif)
+        self.assertTrue(OperateurPays.objects.get(pays_code='CI', operateur=orange).actif)
+        self.assertIn('aucun agrégateur ne les gère', rep.content.decode())
+
+    def test_page_admin_indique_les_agregateurs_capables(self):
+        from .views.paiements_admin import _operateurs_du_pays
+        lignes = {l['op'].code: l for l in _operateurs_du_pays('CI')}
+        self.assertEqual({a['nom'] for a in lignes['wave']['agregateurs']}, {'CinetPay', 'PawaPay'})
+        self.assertTrue(next(a for a in lignes['wave']['agregateurs'] if a['nom'] == 'PawaPay')['pret'])
+        self.assertFalse(lignes['mpesa']['gerable'])
+        cm = {l['op'].code: l for l in _operateurs_du_pays('CM')}
+        self.assertTrue(cm['mtn_momo']['autorise'] and cm['orange_money']['autorise'])  # Cameroun inchangé
+
     def test_page_admin(self):
         page = self.web.get('/admin-panel/paiements/referentiels/')
         self.assertEqual(page.status_code, 200)

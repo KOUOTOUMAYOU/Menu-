@@ -18,6 +18,10 @@
   .rf-logo-mini { width:22px; height:22px; border-radius:6px; font-size:.6rem; }
   .rf-mini-logos { display:flex; gap:4px; margin-top:5px; flex-wrap:wrap; }
   .rf-op-pays { padding:6px 0; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  .rf-grise { opacity:.5; }
+  .rf-agregateurs { flex-basis:100%; display:flex; gap:6px; flex-wrap:wrap; padding-left:26px; }
+  .rf-ag { font-size:.7rem; padding:2px 8px; border-radius:999px; background:var(--bg-secondary); color:var(--text-muted); border:1px solid var(--border); }
+  .rf-ag-pret { color:var(--accent-green); border-color:var(--accent-green); }
 </style>
 {% endblock %}
 
@@ -84,17 +88,23 @@
     </div>
     <form method="post" class="rf-form" id="ops-{{ p.pk }}">{% csrf_token %}
       <input type="hidden" name="quoi" value="operateurs_pays"><input type="hidden" name="pays_code" value="{{ p.pays_code }}">
-      <p class="py-aide plein" style="margin:0;">Cochez les opérateurs autorisés dans ce pays. Un opérateur n'est proposé aux clients et aux restaurants que s'il est coché <b>et</b> servi par une route.</p>
+      <p class="py-aide plein" style="margin:0;">Cochez les opérateurs autorisés dans ce pays. Un opérateur n'est proposé aux clients et aux restaurants que s'il est coché <b>et</b> servi par une route. Sous chaque opérateur : les agrégateurs capables de le traiter ici (en vert = prêts à l'emploi ; sinon, ce qui leur manque).</p>
       {% for l in ops %}
-      <div class="plein rf-op-pays">
+      <div class="plein rf-op-pays{% if not l.gerable %} rf-grise{% endif %}">
         <label style="flex-direction:row;gap:8px;align-items:center;min-width:170px;">
-          <input type="checkbox" name="autorise" value="{{ l.op.pk }}" {% if l.autorise %}checked{% endif %}>
+          <input type="checkbox" name="autorise" value="{{ l.op.pk }}" {% if l.autorise %}checked{% endif %} {% if not l.gerable %}disabled{% endif %}>
           <span class="rf-logo rf-logo-mini" style="background:{{ l.op.couleur }};">{% if l.op.logo %}<img src="{{ l.op.logo.url }}" alt="">{% else %}{{ l.op.nom|slice:":2"|upper }}{% endif %}</span>
           {{ l.op.nom }}
         </label>
         <input name="format_{{ l.op.pk }}" value="{{ l.format }}" placeholder="{{ l.op.format_numero|default:'Format du numéro' }}" style="flex:1;">
         {% if l.nb_routes %}<span class="py-pill py-ok">{{ l.nb_routes }} route{{ l.nb_routes|pluralize }}</span>
-        {% else %}<span class="py-pill py-off" title="Créez une route pour que cet opérateur soit réellement proposé">sans route</span>{% endif %}
+        {% elif l.gerable %}<span class="py-pill py-off" title="Créez une route pour que cet opérateur soit réellement proposé">sans route</span>{% endif %}
+        <div class="rf-agregateurs">
+          {% for a in l.agregateurs %}
+            <span class="rf-ag {% if a.pret %}rf-ag-pret{% endif %}" title="{% if a.pret %}Prêt{% else %}{{ a.manque }}{% endif %}{% if a.retraits %} · sait aussi verser (retraits){% endif %}">{{ a.nom }}{% if not a.pret %} · {{ a.manque }}{% endif %}</span>
+          {% empty %}<span class="rf-ag">Aucun agrégateur ne gère cet opérateur dans ce pays</span>
+          {% endfor %}
+        </div>
       </div>
       {% endfor %}
       <div class="plein"><button class="btn btn-primary btn-sm" style="margin-left:auto;">Enregistrer les opérateurs</button></div>
