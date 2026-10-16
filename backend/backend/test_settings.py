@@ -9,6 +9,12 @@ DATABASES = {
     }
 }
 
+# Fichiers envoyés pendant les tests (logos installés par les migrations,
+# images de test…) : dossier temporaire, jamais le vrai backend/media/.
+import tempfile as _tempfile  # noqa: E402
+from pathlib import Path as _Path  # noqa: E402
+MEDIA_ROOT = _Path(_tempfile.gettempdir()) / 'menu-tests-media'
+
 # Le stockage statique « manifeste » (WhiteNoise) exige un collectstatic
 # préalable : sans lui, tout test qui rend un template du workspace échoue sur
 # « Missing staticfiles manifest entry ». En test, stockage simple.

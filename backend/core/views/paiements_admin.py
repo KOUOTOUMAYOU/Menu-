@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from core.models import (
-    Agregateur, AlerteAdmin, AuditLog, DestinataireAlerte, Operateur, PaysPaiement, RoutePaiement,
+    Agregateur, AlerteAdmin, AuditLog, DestinataireAlerte, Operateur, OperateurPays, PaysPaiement, RoutePaiement,
     TentativePaiement,
 )
 from core.models_bannieres import normaliser_ville
@@ -323,14 +323,50 @@ def referentiels(request):
                 p.save()
                 _journal(request, 'PAIEMENT_PAYS_SAVE', p, {'pays': code, 'actif': p.actif})
                 messages.success(request, f'{PAYS_NOMS[code]} : paiement {"ouvert" if p.actif else "fermé"} ({p.devise}).')
+        elif quoi == 'operateurs_pays':
+            _enregistrer_operateurs_pays(request)
         return redirect('core:paiements_referentiels')
 
     return render(request, 'admin_panel/paiements/referentiels.html', {
         'operateurs': Operateur.objects.annotate(nb_routes=Count('routes')),
-        'pays_paiement': [(p, PAYS_NOMS.get(p.pays_code, p.pays_code), drapeau(p.pays_code)) for p in PaysPaiement.objects.all()],
+        'pays_paiement': [(p, PAYS_NOMS.get(p.pays_code, p.pays_code), drapeau(p.pays_code), _operateurs_du_pays(p.pays_code))
+                          for p in PaysPaiement.objects.all()],
         'pays': [(c, n, drapeau(c)) for c, n in PAYS],
         'active_page': 'paiements',
     })
+
+
+def _operateurs_du_pays(pays_code):
+    """Pour l'écran « Opérateurs & pays » : chaque opérateur actif, autorisé
+    ou non dans ce pays, avec son format et le nombre de routes qui le servent."""
+    reglages = {r.operateur_id: r for r in OperateurPays.objects.filter(pays_code=pays_code)}
+    routes = dict(RoutePaiement.objects.filter(pays_code=pays_code, actif=True)
+                  .values_list('operateur_id').annotate(n=Count('id')).values_list('operateur_id', 'n'))
+    lignes = []
+    for op in Operateur.objects.filter(actif=True):
+        reglage = reglages.get(op.pk)
+        lignes.append({'op': op, 'autorise': bool(reglage and reglage.actif),
+                       'format': reglage.format_numero if reglage else '', 'nb_routes': routes.get(op.pk, 0)})
+    return lignes
+
+
+def _enregistrer_operateurs_pays(request):
+    pays_code = (request.POST.get('pays_code') or '').upper()
+    if pays_code not in PAYS_NOMS:
+        messages.error(request, 'Pays inconnu.')
+        return
+    coches = set(request.POST.getlist('autorise'))
+    autorises = []
+    for op in Operateur.objects.filter(actif=True):
+        reglage, _ = OperateurPays.objects.get_or_create(pays_code=pays_code, operateur=op,
+                                                         defaults={'actif': False})
+        reglage.actif = str(op.pk) in coches
+        reglage.format_numero = (request.POST.get(f'format_{op.pk}') or '').strip()[:40]
+        reglage.save()
+        if reglage.actif:
+            autorises.append(op.code)
+    _journal(request, 'PAIEMENT_OPERATEURS_PAYS', None, {'pays': pays_code, 'autorises': autorises})
+    messages.success(request, f'{PAYS_NOMS[pays_code]} : {len(autorises)} opérateur(s) autorisé(s).')
 
 
 # ─── Journal ─────────────────────────────────────────────────

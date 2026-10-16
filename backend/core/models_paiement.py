@@ -81,6 +81,28 @@ class PaysPaiement(models.Model):
         return self.pays_code
 
 
+class OperateurPays(models.Model):
+    """« Dans ce pays, cet opérateur est autorisé » (décision de l'admin).
+    Un opérateur n'est proposé aux clients (et aux restaurants pour leurs
+    retraits) que s'il est autorisé dans le pays ET servi par une route.
+    Créer une route l'autorise automatiquement, sauf refus explicite."""
+
+    pays_code = models.CharField(max_length=2, db_index=True)
+    operateur = models.ForeignKey(Operateur, on_delete=models.CASCADE, related_name='pays_autorises')
+    actif = models.BooleanField(default=True)
+    # Format propre au pays (« 07 XX XX XX XX » en Côte d'Ivoire) ; vide = celui de l'opérateur
+    format_numero = models.CharField(max_length=40, blank=True)
+
+    class Meta:
+        verbose_name = 'Opérateur autorisé par pays'
+        verbose_name_plural = 'Opérateurs autorisés par pays'
+        ordering = ['pays_code', 'operateur__ordre']
+        constraints = [models.UniqueConstraint(fields=['pays_code', 'operateur'], name='operateur_pays_unique')]
+
+    def __str__(self):
+        return f'{self.pays_code} · {self.operateur} ({"autorisé" if self.actif else "refusé"})'
+
+
 SENS_ENCAISSEMENT = 'encaissement'
 SENS_RETRAIT = 'retrait'
 SENS_CHOICES = [
@@ -122,6 +144,8 @@ class RoutePaiement(models.Model):
         self.ville = ' '.join((self.ville or '').split())
         self.ville_normalisee = normaliser_ville(self.ville)
         super().save(*args, **kwargs)
+        # Une route autorise son opérateur dans le pays (un refus explicite reste un refus)
+        OperateurPays.objects.get_or_create(pays_code=self.pays_code, operateur=self.operateur)
 
     def __str__(self):
         lieu = f'{self.pays_code}/{self.ville}' if self.ville else self.pays_code

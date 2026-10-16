@@ -824,7 +824,7 @@ from .models_commande_groupe import CommandeGroupe, PaiementGroupe  # noqa: E402
 from .models_otp import CodeVerification  # noqa: E402,F401
 
 from .models_paiement import (  # noqa: E402,F401
-    Agregateur, Operateur, PaysPaiement, RoutePaiement, TentativePaiement,
+    Agregateur, Operateur, OperateurPays, PaysPaiement, RoutePaiement, TentativePaiement,
     AlerteAdmin, DestinataireAlerte,
     RemboursementClient,
 )

@@ -70,8 +70,14 @@ def config():
 
 
 def _charger_config():
-    from core.models import Agregateur, Operateur, PaysPaiement, RoutePaiement
+    from core.models import Agregateur, Operateur, OperateurPays, PaysPaiement, RoutePaiement
+    autorises = {}
+    for pays_code, code, fmt in (OperateurPays.objects.filter(actif=True, operateur__actif=True)
+                                 .values_list('pays_code', 'operateur__code', 'format_numero')):
+        autorises.setdefault(pays_code, {})[code] = fmt
     return {
+        # {pays: {opérateur: format du numéro propre au pays}} — opérateurs autorisés par l'admin
+        'operateurs_pays': autorises,
         'agregateurs': {
             a.code: {'actif': a.actif, 'maintenance': a.en_maintenance}
             for a in Agregateur.objects.all()
@@ -135,6 +141,8 @@ def candidats(pays_code, ville, operateur, cfg=None, sens='encaissement'):
     """Agrégateurs à essayer, dans l'ordre (disjoncteurs ouverts en dernier)."""
     from core.models_bannieres import normaliser_ville
     cfg = cfg or config()
+    if operateur not in cfg['operateurs_pays'].get(pays_code, {}):
+        return []  # opérateur non autorisé dans ce pays par l'admin
     ville_n = normaliser_ville(ville)  # même normalisation que RoutePaiement.ville_normalisee
     routes = [r for r in cfg['routes'] if r[0] == pays_code and r[2] == operateur and r[5] == sens]
     propres_a_la_ville = [r for r in routes if ville_n and r[1] == ville_n]
@@ -164,6 +172,7 @@ def operateurs_disponibles(pays_code, ville=''):
         if codes:
             resultat.append({
                 **op,
+                'format_numero': cfg['operateurs_pays'][pays_code].get(op['code']) or op['format_numero'],
                 'mode_paiement': mode_pour_operateur(op['code']),
                 'flux': ADAPTATEURS[codes[0]].flux,
                 'devise': pays['devise'],

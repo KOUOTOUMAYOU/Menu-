@@ -15,6 +15,9 @@
   .rf-form label { display:flex; flex-direction:column; gap:4px; font-size:.74rem; font-weight:700; color:var(--text-secondary); }
   .rf-form input, .rf-form select { padding:8px 10px; border-radius:9px; border:1px solid var(--input-border); background:var(--input-bg); color:var(--text-primary); font:inherit; font-size:.84rem; }
   .rf-form .plein { grid-column:1 / -1; display:flex; gap:8px; align-items:center; }
+  .rf-logo-mini { width:22px; height:22px; border-radius:6px; font-size:.6rem; }
+  .rf-mini-logos { display:flex; gap:4px; margin-top:5px; flex-wrap:wrap; }
+  .rf-op-pays { padding:6px 0; border-bottom:1px solid var(--border); flex-wrap:wrap; }
 </style>
 {% endblock %}
 
@@ -69,13 +72,33 @@
       <label>Indicatif<input name="indicatif" placeholder="ex. 225"></label>
       <div class="plein"><label style="flex-direction:row;gap:6px;"><input type="checkbox" name="actif" checked> Ouvert</label><button class="btn btn-primary btn-sm" style="margin-left:auto;">Ajouter</button></div>
     </form>
-    {% for p, nom, dr in pays_paiement %}
+    {% for p, nom, dr, ops in pays_paiement %}
     <div class="rf-ligne">
       <span style="font-size:1.6rem;">{{ dr }}</span>
-      <div><b>{{ nom }}</b><small>{{ p.devise }}{% if p.indicatif %} · +{{ p.indicatif }}{% endif %}</small></div>
+      <div><b>{{ nom }}</b><small>{{ p.devise }}{% if p.indicatif %} · +{{ p.indicatif }}{% endif %}</small>
+        <span class="rf-mini-logos">{% for l in ops %}{% if l.autorise %}<span class="rf-logo rf-logo-mini" style="background:{{ l.op.couleur }};" title="{{ l.op.nom }}">{% if l.op.logo %}<img src="{{ l.op.logo.url }}" alt="{{ l.op.nom }}">{% else %}{{ l.op.nom|slice:":2"|upper }}{% endif %}</span>{% endif %}{% endfor %}</span>
+      </div>
       {% if p.actif %}<span class="py-pill py-ok">Ouvert</span>{% else %}<span class="py-pill py-off">Fermé</span>{% endif %}
-      <button type="button" class="btn btn-secondary btn-sm" data-ouvrir="pays-{{ p.pk }}">Modifier</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-ouvrir="ops-{{ p.pk }}">Opérateurs</button>
+      <button type="button" class="btn btn-secondary btn-sm" style="margin-left:0;" data-ouvrir="pays-{{ p.pk }}">Modifier</button>
     </div>
+    <form method="post" class="rf-form" id="ops-{{ p.pk }}">{% csrf_token %}
+      <input type="hidden" name="quoi" value="operateurs_pays"><input type="hidden" name="pays_code" value="{{ p.pays_code }}">
+      <p class="py-aide plein" style="margin:0;">Cochez les opérateurs autorisés dans ce pays. Un opérateur n'est proposé aux clients et aux restaurants que s'il est coché <b>et</b> servi par une route.</p>
+      {% for l in ops %}
+      <div class="plein rf-op-pays">
+        <label style="flex-direction:row;gap:8px;align-items:center;min-width:170px;">
+          <input type="checkbox" name="autorise" value="{{ l.op.pk }}" {% if l.autorise %}checked{% endif %}>
+          <span class="rf-logo rf-logo-mini" style="background:{{ l.op.couleur }};">{% if l.op.logo %}<img src="{{ l.op.logo.url }}" alt="">{% else %}{{ l.op.nom|slice:":2"|upper }}{% endif %}</span>
+          {{ l.op.nom }}
+        </label>
+        <input name="format_{{ l.op.pk }}" value="{{ l.format }}" placeholder="{{ l.op.format_numero|default:'Format du numéro' }}" style="flex:1;">
+        {% if l.nb_routes %}<span class="py-pill py-ok">{{ l.nb_routes }} route{{ l.nb_routes|pluralize }}</span>
+        {% else %}<span class="py-pill py-off" title="Créez une route pour que cet opérateur soit réellement proposé">sans route</span>{% endif %}
+      </div>
+      {% endfor %}
+      <div class="plein"><button class="btn btn-primary btn-sm" style="margin-left:auto;">Enregistrer les opérateurs</button></div>
+    </form>
     <form method="post" class="rf-form" id="pays-{{ p.pk }}">{% csrf_token %}
       <input type="hidden" name="quoi" value="pays"><input type="hidden" name="pays_code" value="{{ p.pays_code }}">
       <label>Devise<input name="devise" value="{{ p.devise }}" maxlength="3"></label>
