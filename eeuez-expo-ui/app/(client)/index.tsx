@@ -43,7 +43,7 @@ type LigneFil =
 export default function HomeScreen() {
   const {
     colors, mode, toggleTheme, user,
-    categories, restaurants, restosZone, positionZone, popular, dataLoading, dataError, reloadCatalogue,
+    categories, restaurants, restosZone, positionZone, paramsZone, popular, dataLoading, dataError, reloadCatalogue,
     recommended, recoRestos, positionUsed, reloadRecommendations,
     bannieres, checkBannieres,
   } = useApp();
@@ -52,12 +52,12 @@ export default function HomeScreen() {
   const firstName = user?.first_name || 'Gourmand';
 
   // Suggestions personnalisées (proximité + retours) ; repli : populaires.
-  // Tout est limité à la zone du client (sa ville + 15 km — côté serveur).
+  // Uniquement le pays du client : moins de 15 km, puis sa ville, puis le reste du pays (ordre serveur).
   const forYou = recommended.length ? recommended : popular;
   const restoList = recoRestos.length ? recoRestos : restosZone;
-  // Position lue au moment de charger une page du fil (ref : pas de re-création)
-  const positionFil = useRef(positionZone);
-  positionFil.current = positionZone;
+  // Position et pays lus au moment de charger une page du fil (ref : pas de re-création)
+  const zoneFil = useRef(paramsZone);
+  zoneFil.current = paramsZone;
 
   // ─── Fil de publications (défilement infini) ─────────────────
   // Le curseur fige le classement : sans lui, la page 2 serait recalculée
@@ -81,8 +81,7 @@ export default function HomeScreen() {
     const generation = p.generation;
     p.enCours = true;
     try {
-      const pos = positionFil.current;
-      const res = await fetchFeed(p.page, p.curseur, TAILLE_PAGE_FIL, pos ? { lat: pos.lat, lon: pos.lon } : {});
+      const res = await fetchFeed(p.page, p.curseur, TAILLE_PAGE_FIL, zoneFil.current);
       if (generation !== p.generation) return;  // un rafraîchissement a eu lieu entre-temps
       p.curseur = res.curseur;
       p.page += 1;

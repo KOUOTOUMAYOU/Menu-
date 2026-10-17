@@ -84,9 +84,10 @@ def _stats():
     return orders, likes, followers
 
 
-def recommander_plats(lat=None, lon=None, limit=20, restaurant_ids=None):
+def recommander_plats(lat=None, lon=None, limit=20, restaurant_ids=None, niveau=None):
     """Retourne [(plat, score, dist_km, détail)] triés du meilleur au moins bon.
-    `restaurant_ids` : limite aux restaurants de la zone du client (None = tous)."""
+    `restaurant_ids` : limite aux restaurants de la zone du client (None = tous) ;
+    `niveau(restaurant_id)` : niveau de zone, prioritaire sur le score."""
     plats = list(
         Plat.objects.filter(
             is_available=True, is_visible=True,
@@ -121,11 +122,12 @@ def recommander_plats(lat=None, lon=None, limit=20, restaurant_ids=None):
         )
         scored.append((p, round(score, 4), dist, detail))
 
-    scored.sort(key=lambda t: t[1], reverse=True)
+    # Niveaux de la zone d'abord (15 km, ville, pays), le score ensuite
+    scored.sort(key=lambda t: ((niveau(t[0].restaurant_id) if niveau else 0), -t[1]))
     return scored[:limit]
 
 
-def recommander_restaurants(lat=None, lon=None, limit=10, restaurant_ids=None):
+def recommander_restaurants(lat=None, lon=None, limit=10, restaurant_ids=None, niveau=None):
     """Retourne [(resto, score, dist_km)] triés du meilleur au moins bon."""
     restos = list(RestaurantProfile.objects.filter(
         is_open=True, is_verified=True,
@@ -153,5 +155,5 @@ def recommander_restaurants(lat=None, lon=None, limit=10, restaurant_ids=None):
         )
         scored.append((r, round(score, 4), dist))
 
-    scored.sort(key=lambda t: t[1], reverse=True)
+    scored.sort(key=lambda t: ((niveau(t[0].id) if niveau else 0), -t[1]))
     return scored[:limit]

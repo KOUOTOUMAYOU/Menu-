@@ -142,14 +142,16 @@ interface AppContextValue {
   /** TOUS les restaurants / plats (recherche, panier, fiches). */
   restaurants: Resto[];
   plats: Dish[];
-  /** Ceux de la zone du client (sa ville + 15 km) — à afficher hors recherche.
+  /** Ceux du pays du client, dans l'ordre 15 km → ville → pays — à afficher hors recherche.
    *  Zone vide ou inconnue : repli sur tous (plus proches / populaires d'abord). */
   restosZone: Resto[];
   platsZone: Dish[];
-  /** 'ok' · 'vide' (aucun restaurant près du client) · 'inconnue' (ni position ni ville). */
+  /** 'ok' · 'vide' (aucun restaurant dans son pays) · 'inconnue' (ni position, ni ville, ni pays). */
   zoneEtat: 'ok' | 'vide' | 'inconnue';
   /** Position servant à la zone : adresse de livraison choisie, sinon GPS. */
   positionZone: { lat: number; lon: number } | null;
+  /** Paramètres de zone à envoyer au serveur (position + pays du client). */
+  paramsZone: menu.PositionZone;
   popular: Dish[];
   dataLoading: boolean;
   dataError: ErrorInfo | null;
@@ -300,6 +302,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [deliveryAddress, setDeliveryAddress] = useState<DeliveryTarget | null>(null);
   // Position de la zone du client : adresse de livraison choisie, sinon GPS.
   const positionZoneRef = useRef<{ lat: number; lon: number } | null>(null);
+  // Pays du client : profil, sinon celui du téléphone
+  const paysClient = (): string | undefined => userRef.current?.pays_code || deviceCountry() || undefined;
 
   // géolocalisation & recommandations
   const [userLoc, setUserLoc] = useState<{ lat: number; lon: number } | null>(null);
@@ -330,7 +334,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const reloadRecommendations = useCallback(async () => {
     try {
       const loc = positionZoneRef.current ?? userLoc ?? await getLocation();
-      const reco = await menu.fetchRecommendations(loc?.lat, loc?.lon);
+      const reco = await menu.fetchRecommendations(loc?.lat, loc?.lon, 20, paysClient());
       setPositionUsed(reco.position_utilisee);
       setRecommended(reco.plats.map(p => ({
         ...mapPlat(p), distanceKm: p.distance_km, etaMin: p.temps_estime,
@@ -350,7 +354,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       // Le serveur marque `dans_zone` d'après cette position (sinon la ville du profil)
       const pos = positionZoneRef.current;
-      const zone = pos ? { lat: pos.lat, lon: pos.lon } : {};
+      const zone = { ...(pos ? { lat: pos.lat, lon: pos.lon } : {}), pays: paysClient() };
       const [cats, restos, dishes] = await Promise.all([
         menu.fetchCategories(),
         menu.fetchRestaurants(undefined, zone),
@@ -568,7 +572,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const restoById = useCallback((id: number) => restoMap.get(id), [restoMap]);
   const dishById = useCallback((id: number) => dishMap.get(id), [dishMap]);
   const dishesOfResto = useCallback((id: number) => plats.filter(d => d.restoId === id), [plats]);
-  // ─── Zone du client (ville + 15 km) ────────────────────────
+  // ─── Zone du client (15 km, sa ville, son pays) ────────────
   const positionZone = useMemo(() => {
     if (deliveryAddress?.latitude != null && deliveryAddress?.longitude != null) {
       return { lat: Number(deliveryAddress.latitude), lon: Number(deliveryAddress.longitude) };
@@ -591,7 +595,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const restosDeLaZone = useMemo(() => restaurants.filter(r => r.dansZone), [restaurants]);
   const platsDeLaZone = useMemo(() => plats.filter(d => d.dansZone), [plats]);
   const zoneEtat: 'ok' | 'vide' | 'inconnue' =
-    !positionZone && !user?.ville ? 'inconnue' : (restosDeLaZone.length ? 'ok' : 'vide');
+    !positionZone && !user?.ville && !user?.pays_code && !deviceCountry()
+      ? 'inconnue' : (restosDeLaZone.length ? 'ok' : 'vide');
+  const paramsZone = useMemo<menu.PositionZone>(() => ({
+    ...(positionZone ? { lat: positionZone.lat, lon: positionZone.lon } : {}),
+    pays: user?.pays_code || deviceCountry() || undefined,
+  }), [positionZone, user?.pays_code]);
   // Zone vide / inconnue : repli sur tout (le serveur a mis les plus proches en tête)
   const restosZone = restosDeLaZone.length ? restosDeLaZone : restaurants;
   const platsZone = platsDeLaZone.length ? platsDeLaZone : plats;
@@ -945,7 +954,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     notifsEnabled, setNotifsEnabled, promoEnabled, setPromoEnabled,
     user, authReady, estDemo, signIn, signInWithProvider, register, signOut, updateUser, refreshUser,
     addresses, reloadAddresses, addAddress, removeAddress, makeDefaultAddress, deliveryAddress, setDeliveryAddress,
-    categories, restaurants, plats, restosZone, platsZone, zoneEtat, positionZone, popular,
+    categories, restaurants, plats, restosZone, platsZone, zoneEtat, positionZone, paramsZone, popular,
     dataLoading, dataError, reloadCatalogue,
     bannieres, checkBannieres,
     userLoc, recommended, recoRestos, positionUsed, reloadRecommendations,

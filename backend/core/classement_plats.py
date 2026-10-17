@@ -4,10 +4,11 @@
 #  core/recommendation.py, inchangé.)
 #
 #  Objectif produit :
-#    · les plats de la zone de l'utilisateur d'abord (sa ville + 15 km
-#      autour de lui, voir core/zone_client.py) ;
-#    · parmi eux, les restaurants les plus proches ont plus de chances de
-#      passer devant (proximité ajoutée au poids, position connue) ;
+#    · par niveaux (core/zone_client.py) : d'abord les restaurants à moins
+#      de 15 km, puis le reste de la ville, puis le reste du pays — jamais
+#      un autre pays (marqués hors zone, seule la recherche les montre) ;
+#    · dans chaque niveau, les restaurants les plus proches ont plus de
+#      chances de passer devant (proximité ajoutée au poids) ;
 #    · un ordre aléatoire, mais qui favorise ce qui se commande et
 #      s'aime le plus ;
 #    · chaque utilisateur voit un ordre différent (et qui évolue) ;
@@ -97,10 +98,14 @@ def classer_plats(plats, user=None, ville='', zone=None):
 
     avec_zone = zone is not None and zone.connue and not zone.vide
 
-    def est_local(p):
+    def niveau(p):
+        """0 à moins de 15 km · 1 même ville · 2 même pays · 3 ailleurs."""
         if avec_zone:
-            return zone.contient(p.restaurant_id)
-        return bool(ville_n) and normaliser_ville(p.restaurant.ville) == ville_n
+            return zone.niveau(p.restaurant_id)
+        return 1 if ville_n and normaliser_ville(p.restaurant.ville) == ville_n else 3
+
+    def est_local(p):
+        return niveau(p) <= 1  # proche ou même ville
 
     def proximite(p):
         if zone is None or not zone.position:
@@ -132,7 +137,7 @@ def classer_plats(plats, user=None, ville='', zone=None):
     en_tete = [p for p, _ in candidates[:MAX_EN_TETE]]
     ids_tete = {p.pk for p in en_tete}
 
-    # Le reste : ville de l'utilisateur d'abord, puis les autres villes
+    # Le reste, par niveau : 15 km, ville, pays, puis (recherche) ailleurs
     reste = [(p, cle) for p, cle in entrees if p.pk not in ids_tete]
-    reste.sort(key=lambda t: (0 if est_local(t[0]) else 1, -t[1], -t[0].pk))
+    reste.sort(key=lambda t: (niveau(t[0]), -t[1], -t[0].pk))
     return en_tete + [p for p, _ in reste]

@@ -39,9 +39,9 @@ export interface FeedPage {
  * est recalculé et on obtient doublons et trous pendant le défilement.
  */
 export async function fetchFeed(
-  page = 1, curseur?: string, taille = 10, zone: { lat?: number; lon?: number } = {},
+  page = 1, curseur?: string, taille = 10, zone: { lat?: number; lon?: number; pays?: string } = {},
 ): Promise<FeedPage> {
-  // Position : publications des restaurants proches / de la ville du client
+  // Position et pays : publications du pays du client, les plus proches d'abord
   const data = await apiGet<FeedPageDTO>('/client/publications/feed', {
     query: { page, taille, curseur, ...zone },
     auth: true,

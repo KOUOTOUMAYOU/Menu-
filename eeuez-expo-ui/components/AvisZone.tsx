@@ -1,6 +1,6 @@
 // ═══════════════════════════════════════════════════════════
-//  Message affiché quand la zone du client (sa ville + 15 km) ne peut pas
-//  être servie : aucun restaurant près de lui, ou position et ville inconnues.
+//  Message affiché quand le client ne peut pas être servi dans son pays :
+//  aucun restaurant dans son pays, ou ni position, ni ville, ni pays connus.
 //  Les listes montrent alors les plus proches / populaires de partout.
 // ═══════════════════════════════════════════════════════════
 
@@ -15,7 +15,7 @@ export function AvisZone({ style }: { style?: object }) {
   const { colors, zoneEtat } = useApp();
   if (zoneEtat === 'ok') return null;
   const texte = zoneEtat === 'vide'
-    ? 'MENU n’est pas encore disponible dans votre ville. Voici les restaurants les plus proches.'
+    ? 'MENU n’est pas encore disponible dans votre pays. Voici les restaurants les plus proches.'
     : 'Activez votre position ou indiquez votre ville dans votre profil pour voir les restaurants près de chez vous.';
   return (
     <View style={[styles.carte, { backgroundColor: colors.surface, borderColor: colors.border }, style]}>

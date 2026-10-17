@@ -11,9 +11,11 @@
 #    · affinité    30 %  — restaurants suivis + catégories déjà commandées
 #    · proximité   25 %  — restaurant tout proche du client (position connue)
 #
-#  Seules les publications des restaurants de la ZONE du client (sa ville +
-#  15 km autour de lui, voir core/zone_client.py) sont proposées ; zone vide
-#  ou sans publication : toutes, en prévenant l'app (`zone`).
+#  Seules les publications des restaurants du PAYS du client sont proposées,
+#  par niveaux (core/zone_client.py) : moins de 15 km d'abord, puis le reste
+#  de sa ville, puis le reste du pays ; le tirage pondéré joue à l'intérieur
+#  de chaque niveau. Zone vide ou sans publication : toutes, en prévenant
+#  l'app (`zone`).
 #
 #  Ordre = tirage pondéré sans remise (Efraimidis–Spirakis) : clé u^(1/poids)
 #  avec u un aléa propre à (utilisateur, créneau de 6 h, publication).
@@ -191,8 +193,10 @@ def _ordre_classe(user, graine, bucket, avant, zone=None):
         )
         # Tirage pondéré : clé u^(1/poids), triée par ordre décroissant
         scores.append((pub.pk, _jitter(graine, bucket, pub.pk) ** (1.0 / poids)))
-    # Tri déterministe : le pk départage les ex æquo pour garantir la stabilité.
-    scores.sort(key=lambda t: (-t[1], -t[0]))
+    # Niveau de zone d'abord (15 km, ville, pays), puis tirage pondéré ; le pk
+    # départage les ex æquo pour garantir la stabilité.
+    niveau_de = {p.pk: (zone.niveau(p.restaurant_id) if etat == 'ok' else 0) for p in candidats}
+    scores.sort(key=lambda t: (niveau_de[t[0]], -t[1], -t[0]))
     return [pk for pk, _ in scores], etat
 
 
@@ -220,7 +224,7 @@ def classer_publications(user=None, curseur=None, page=1, taille=10, zone=None):
     signature_zone = ''
     if zone is not None and zone.connue:
         position = f'{round(zone.lat, 2)},{round(zone.lon, 2)}' if zone.position else ''
-        signature_zone = f'{position}|{zone.ville}|{",".join(map(str, sorted(zone.ids)))}'
+        signature_zone = f'{position}|{zone.ville}|{zone.pays}|{",".join(map(str, sorted(zone.ids)))}'
     cle = 'feed:' + hashlib.sha1(
         f'{graine}|{getattr(user, "pk", "")}|{bucket}|{avant.isoformat()}|{signature_zone}'.encode()).hexdigest()
     en_cache = cache.get(cle)

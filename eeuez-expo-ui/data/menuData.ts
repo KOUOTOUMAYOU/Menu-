@@ -39,7 +39,7 @@ export interface Resto {
   adresse?: string | null;
   /** Devise (ISO 4217) de tous les prix du restaurant — XAF, XOF… */
   devise: string;
-  /** Dans la zone du client (sa ville + 15 km) : seuls ceux-là sont montrés
+  /** Dans le pays du client (15 km, sa ville, puis le pays) : seuls ceux-là sont montrés
    *  à l'accueil et sur la page Plats hors recherche. */
   dansZone: boolean;
   /** Frais de livraison de repli (barème absent / distance inconnue). */

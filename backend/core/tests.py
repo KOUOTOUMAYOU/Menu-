@@ -460,9 +460,8 @@ class ClientApiTests(TestCase):
         self.assertTrue(data['position_utilisee'])
         self.assertEqual(data['zone'], 'ok')
         noms = [p['nom'] for p in data['plats']]
-        # Yaoundé (≈ 200 km) n'est pas dans la zone du client ; Bonabéri (< 15 km) oui, derrière le plus proche
-        self.assertNotIn('Plat Lointain', noms)
-        self.assertLess(noms.index('Poulet Test'), noms.index('Plat Bonaberi'))
+        # À moins de 15 km d'abord (le plus proche en tête), Yaoundé (même pays, ≈ 200 km) ensuite
+        self.assertEqual(noms, ['Poulet Test', 'Plat Bonaberi', 'Plat Lointain'])
         # La distance et le score sont exposés
         top = data['plats'][0]
         self.assertIn('score', top)

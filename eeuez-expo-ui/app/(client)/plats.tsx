@@ -107,7 +107,7 @@ export default function PlatsScreen() {
   const platList = useMemo(() => {
     const q = query.trim().toLowerCase();
     const f = dishFilters;
-    // Sans recherche : la zone du client (ville + 15 km). La recherche porte sur tout.
+    // Sans recherche : le pays du client, dans l'ordre serveur (15 km, ville, pays). La recherche porte sur tout.
     const base = q ? plats : platsZone;
 
     const list = base.filter(d => {
