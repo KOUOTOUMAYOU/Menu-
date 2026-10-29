@@ -83,6 +83,37 @@ export interface PlatDTO {
   /** Moments de repas où le plat est servi (bannières horaires). */
   moments?: number[];
   created_at?: string;
+  /** Horaire EFFECTIF de livraison (restaurant ∩ plat). Absent : serveur antérieur. */
+  horaires?: HorairesDTO;
+  /** Le plat a ses propres créneaux (sinon il suit son restaurant). */
+  horaires_propres?: boolean;
+}
+
+/** Plage de livraison d'un jour (heure du restaurant). `fin` < `debut` : finit
+ *  le lendemain ; `debut` = `fin` : journée entière. */
+export interface PlageDTO {
+  jour: number;     // 0 = lundi … 6 = dimanche
+  debut: string;    // « HH:MM »
+  fin: string;
+}
+
+/** Créneaux de livraison (backend/core/creneaux.py, resume()). */
+export interface HorairesDTO {
+  toute_heure: boolean;
+  plages: PlageDTO[] | null;
+  decalage_minutes: number;
+  livrable_maintenant: boolean;
+  prochain_creneau: string | null;
+}
+
+/** Réponse de GET /client/creneaux/ : un bloc par restaurant du panier. */
+export interface CreneauxRestoDTO {
+  restaurant_id: number;
+  restaurant_nom: string;
+  livrable_maintenant: boolean;
+  prochain_creneau: string | null;
+  delai_minutes: number;
+  jours: { date: string; libelle: string; heures: string[] }[];
 }
 
 export type FondBanniereType = 'image' | 'couleur' | 'degrade';
@@ -171,6 +202,7 @@ export interface RestoDTO {
   is_following?: boolean;
   plat_du_jour?: number | null;
   plats?: PlatDTO[];
+  horaires?: HorairesDTO;
 }
 
 export interface PalierLivraisonDTO {
@@ -214,6 +246,8 @@ export interface CommandeDTO {
   code_retrait?: string | null;
   notes: string;
   delai_estime: number | null;
+  /** Commande programmée : heure de livraison/retrait (ISO, heure du restaurant). Null = dès que possible. */
+  livraison_prevue_le?: string | null;
   created_at: string;
   restaurant: number | null;
   restaurant_details: RestoDTO | null;
@@ -229,7 +263,8 @@ export interface CommandeDTO {
 export interface ExclusionCommandeDTO {
   restaurant_id: number;
   restaurant_nom: string;
-  motif: 'hors_zone' | 'ferme' | 'aucun_plat_valide' | 'complement_invalide';
+  motif: 'hors_zone' | 'ferme' | 'aucun_plat_valide' | 'complement_invalide'
+    | 'hors_creneau' | 'heure_invalide' | 'livraison_indisponible' | 'emporter_indisponible';
   message: string;
   distance_km: number | null;
 }
@@ -354,6 +389,7 @@ export interface MissionPoolDTO {
   part_livreur: string;
   nb_articles: number;
   created_at: string;
+  livraison_prevue_le?: string | null;
 }
 
 export interface CourseLivraisonDTO {

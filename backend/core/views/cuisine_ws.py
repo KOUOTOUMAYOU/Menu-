@@ -60,6 +60,10 @@ def _commande_json(request, c):
         'id': c.pk,
         'statut': c.statut,
         'cree_le': c.created_at.isoformat(),
+        # Programmée : la préparation « commence » à l'heure prévue moins le délai
+        # (sinon le chrono afficherait des heures de retard dès la veille).
+        'debut': ((c.livraison_prevue_le - timedelta(minutes=c.delai_estime or 0)).isoformat()
+                  if c.livraison_prevue_le else None),
         'emporter': c.emporter,
         'programmee': creneaux.libelle_programme(c),
         'client': (client.first_name or client.username) if client else 'Client',
@@ -85,6 +89,8 @@ def cuisine_donnees(request):
         .prefetch_related(Prefetch('lignes', queryset=lignes))
         .order_by('created_at')
     )
+    actives = sorted(actives, key=lambda c: (c.livraison_prevue_le - timedelta(minutes=c.delai_estime or 0))
+                     if c.livraison_prevue_le else c.created_at)
     debut_jour = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
     servies = resto.commandes.filter(
         paiement_confirme=True, statut__in=STATUTS_SERVIS, created_at__gte=debut_jour,

@@ -14,6 +14,7 @@ import { useApp } from '../context/AppContext';
 import { TRACK_ETA, formatPrice } from '../data/menuData';
 import { ScreenBg } from '../components/ScreenBg';
 import { PressableScale, CenterMessage, displayFont, bodyFont } from '../components/ui';
+import { BadgeProgramme } from '../components/HorairesLivraison';
 import { ConfirmReception } from '../components/ConfirmReception';
 import { LiveDeliveryMap } from '../components/LiveDeliveryMap';
 import { useToast } from '../context/ToastContext';
@@ -139,6 +140,13 @@ export default function TrackingScreen() {
                 />
               ))}
             </ScrollView>
+          )}
+
+          {/* Commande programmée : rappel de l'heure choisie */}
+          {activeOrder.livraison_prevue_le && (
+            <View style={{ marginTop: 14 }}>
+              <BadgeProgramme iso={activeOrder.livraison_prevue_le} emporter={emporter} />
+            </View>
           )}
 
           {/* État actuel, en grand */}

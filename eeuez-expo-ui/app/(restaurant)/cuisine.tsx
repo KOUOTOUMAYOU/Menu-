@@ -18,6 +18,8 @@ import {
 import { Brand, Radius } from '../../constants/theme';
 import { useApp } from '../../context/AppContext';
 import { displayFont, bodyFont } from '../../components/ui';
+import { BadgeProgramme } from '../../components/HorairesLivraison';
+import { debutPreparation, jourDeCommande } from '../../lib/creneaux';
 import { ScreenBg } from '../../components/ScreenBg';
 import { fetchCommandesResto } from '../../services/restoMenu';
 import type { CommandeDTO } from '../../services/dto';
@@ -52,7 +54,8 @@ function timerColor(iso: string): string {
 function KdsCard({ commande, onPret }: { commande: CommandeDTO; onPret: (id: number) => void }) {
   const { colors } = useApp();
   const pulse = useRef(new Animated.Value(1)).current;
-  const isUrgent = Math.floor((Date.now() - new Date(commande.created_at).getTime()) / 60000) >= 20;
+  const debut = debutPreparation(commande);
+  const isUrgent = Math.floor((Date.now() - new Date(debut).getTime()) / 60000) >= 20;
 
   useEffect(() => {
     if (!isUrgent) return;
@@ -68,7 +71,7 @@ function KdsCard({ commande, onPret }: { commande: CommandeDTO; onPret: (id: num
 
   const statut = commande.statut;
   const statusColor = STATUT_COLORS[statut] ?? Brand.accentLight;
-  const tColor = timerColor(commande.created_at);
+  const tColor = timerColor(debut);
 
   return (
     <Animated.View style={{ transform: [{ scale: pulse }] }}>
@@ -89,7 +92,7 @@ function KdsCard({ commande, onPret }: { commande: CommandeDTO; onPret: (id: num
         <View style={s.timerRow}>
           <AlarmClock size={14} color={tColor} strokeWidth={2.4} />
           <Text style={[bodyFont(13, '700'), { color: tColor }]}>
-            {dureeDepuis(commande.created_at)}
+            {dureeDepuis(debut)}
           </Text>
           {isUrgent && (
             <View style={s.urgentBadge}>
@@ -98,6 +101,10 @@ function KdsCard({ commande, onPret }: { commande: CommandeDTO; onPret: (id: num
             </View>
           )}
         </View>
+
+        {commande.livraison_prevue_le && (
+          <BadgeProgramme iso={commande.livraison_prevue_le} emporter={!!commande.emporter} />
+        )}
 
         {commande.emporter && (
           <View style={[s.emporterBadge, { borderColor: Brand.accent + '55', backgroundColor: Brand.accent + '10' }]}>
@@ -143,12 +150,12 @@ export default function CuisineScreen() {
       const all = await fetchCommandesResto();
       const today = new Date().toISOString().slice(0, 10);
       const enCuisine = all
-        .filter(c => STATUTS_CUISINE.includes(c.statut) && c.created_at.startsWith(today))
+        .filter(c => STATUTS_CUISINE.includes(c.statut) && jourDeCommande(c) === today)
         .sort((a, b) => {
           const pA = STATUTS_CUISINE.indexOf(a.statut);
           const pB = STATUTS_CUISINE.indexOf(b.statut);
           if (pA !== pB) return pA - pB;
-          return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+          return new Date(debutPreparation(a)).getTime() - new Date(debutPreparation(b)).getTime();
         });
       setCommandes(enCuisine);
       setLastUpdate(new Date());

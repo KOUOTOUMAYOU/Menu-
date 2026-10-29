@@ -23,7 +23,7 @@ import { useToast } from './ToastContext';
 import * as addr from '../services/addresses';
 import * as publications from '../services/publications';
 import type { PaymentMode } from '../services/menu';
-import type { UserDTO, CommandeDTO, CommandeGroupeDTO, AdresseDTO, BanniereDTO } from '../services/dto';
+import type { UserDTO, CommandeDTO, CommandeGroupeDTO, AdresseDTO, BanniereDTO, CreneauxRestoDTO } from '../services/dto';
 import { estCompteDemo } from '../constants/demo';
 import { describeError, type ErrorInfo } from '../services/errors';
 
@@ -90,6 +90,14 @@ export interface CartGroup {
   cle: string;
   /** Coché par le client : fait partie de ce qu'il paie maintenant. */
   selectionne: boolean;
+  /** Créneaux du serveur pour CE groupe (undefined tant qu'ils ne sont pas chargés). */
+  creneaux: CreneauxRestoDTO | undefined;
+  /** Le restaurant livre (ou sert, si à emporter) ces plats maintenant. */
+  livrableMaintenant: boolean;
+  /** Heure programmée choisie par le client (ISO, heure du restaurant) ; null = dès que possible. */
+  heureProgrammee: string | null;
+  /** Hors créneau et aucune heure choisie : le paiement attend que le client en choisisse une. */
+  heureRequise: boolean;
 }
 
 /** Lieu de livraison choisi pour la commande en cours. */
@@ -210,6 +218,8 @@ interface AppContextValue {
   removeCartForCommandes: (commandes: { restaurant: number | null; emporter?: boolean }[]) => void;
   /** Coche / décoche un restaurant du panier (paiement par restaurant). */
   basculerGroupePanier: (cle: string) => void;
+  /** Choisit l'heure de livraison/retrait d'un groupe du panier (null = dès que possible). */
+  programmerGroupe: (cle: string, heure: string | null) => void;
   /** Tout cocher (true) ou tout décocher (false). */
   selectionnerTousGroupes: (tous: boolean, cles: string[]) => void;
   cartLines: CartLine[];
@@ -827,6 +837,49 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => { annule = true; clearTimeout(t); };
   }, [cartRestoIdsKey, deliveryAddress, estimLat, estimLon]);
 
+  // ─── Créneaux de livraison ────────────────────────────────────
+  // Pour chaque groupe (restaurant, livré / à emporter) : le serveur dit s'il
+  // est livrable maintenant et propose les heures programmables. Rechargé quand
+  // les plats du panier changent, et toutes les 5 minutes (les heures passent).
+  const groupesPlatsKey = useMemo(() => {
+    const parGroupe = new Map<string, Set<number>>();
+    cartLines.forEach(l => {
+      const cle = `${l.dish.restoId}|${l.emporter ? 'E' : 'L'}`;
+      parGroupe.set(cle, (parGroupe.get(cle) ?? new Set()).add(l.dish.id));
+    });
+    return Array.from(parGroupe.entries())
+      .map(([cle, ids]) => `${cle}=${Array.from(ids).sort((a, b) => a - b).join(',')}`)
+      .sort().join(';');
+  }, [cartLines]);
+  const [creneauxGroupes, setCreneauxGroupes] = useState<Record<string, CreneauxRestoDTO | undefined>>({});
+  const [tickCreneaux, setTickCreneaux] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setTickCreneaux(n => n + 1), 5 * 60000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    if (!groupesPlatsKey) { setCreneauxGroupes({}); return; }
+    let annule = false;
+    const groupes = groupesPlatsKey.split(';').map(g => {
+      const [cle, ids] = g.split('=');
+      return { cle, ids: ids.split(',').map(Number) };
+    });
+    Promise.all(groupes.map(async ({ cle, ids }) => {
+      try {
+        const [bloc] = await menu.fetchCreneauxPanier(ids);
+        return [cle, bloc] as const;
+      } catch {
+        return [cle, undefined] as const; // hors ligne / ancien serveur : dès que possible
+      }
+    })).then(res => { if (!annule) setCreneauxGroupes(Object.fromEntries(res)); });
+    return () => { annule = true; };
+  }, [groupesPlatsKey, tickCreneaux]);
+
+  const [heuresProgrammees, setHeuresProgrammees] = useState<Record<string, string | null>>({});
+  const programmerGroupe = useCallback((cle: string, heure: string | null) => {
+    setHeuresProgrammees(prev => ({ ...prev, [cle]: heure }));
+  }, []);
+
   // ─── Paiement par restaurant ─────────────────────────────────
   // Groupes DÉCOCHÉS par le client (tout est coché par défaut, y compris un
   // restaurant ajouté plus tard). Ils restent au panier mais ne sont ni
@@ -856,9 +909,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return Array.from(parGroupe.values()).map(({ restoId, emporter, lines }) => {
       const resto = restoMap.get(restoId);
       const subtotal = lines.reduce((a, l) => a + l.prixUnitaire * l.qty, 0);
+      const cle = `${restoId}|${emporter ? 'E' : 'L'}`;
+      // Créneaux : sans réponse du serveur, on suppose « dès que possible »
+      // (le serveur tranchera au paiement). Une heure choisie qui n'est plus
+      // proposée (passée entre-temps) est ignorée.
+      const creneaux = creneauxGroupes[cle];
+      const livrableMaintenant = creneaux?.livrable_maintenant ?? true;
+      const choisie = heuresProgrammees[cle] ?? null;
+      const heureProgrammee = choisie && creneaux?.jours.some(j => j.heures.includes(choisie)) ? choisie : null;
+      // Rien de proposable (restaurant fermé…) : on ne bloque pas, le serveur l'écartera avec son motif.
+      const heureRequise = !livrableMaintenant && !heureProgrammee && !!creneaux?.jours.length;
+      const programmation = { creneaux, livrableMaintenant, heureProgrammee, heureRequise };
       if (emporter) {
         // Retrait sur place : ni frais, ni distance, jamais hors zone.
-        return { restoId, resto, lines, subtotal, deliveryFee: 0, distanceKm: null, horsZone: false, emporter: true, cle: `${restoId}|E`, selectionne: !groupesDecoches.has(`${restoId}|E`) };
+        return { restoId, resto, lines, subtotal, deliveryFee: 0, distanceKm: null, horsZone: false, emporter: true, cle, selectionne: !groupesDecoches.has(cle), ...programmation };
       }
       // Repli local, affiché le temps que le serveur réponde (ou s'il échoue).
       const fraisLocal = resto?.paliersLivraison?.length
@@ -872,9 +936,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const deliveryFee = horsZone
         ? 0
         : (estim && estim.frais != null ? estim.frais : fraisLocal);
-      return { restoId, resto, lines, subtotal, deliveryFee, distanceKm: estim?.distanceKm ?? null, horsZone, emporter: false, cle: `${restoId}|L`, selectionne: !groupesDecoches.has(`${restoId}|L`) };
+      return { restoId, resto, lines, subtotal, deliveryFee, distanceKm: estim?.distanceKm ?? null, horsZone, emporter: false, cle, selectionne: !groupesDecoches.has(cle), ...programmation };
     });
-  }, [cartLines, restoMap, estimations, groupesDecoches]);
+  }, [cartLines, restoMap, estimations, groupesDecoches, creneauxGroupes, heuresProgrammees]);
 
   // Agrégats PAYABLES : un restaurant hors zone n'entre dans aucun des deux —
   // ses plats restent visibles au panier mais ne comptent pas dans le total.
@@ -899,15 +963,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     mode: PaymentMode = 'especes', utiliserPoints = false,
   ): Promise<CommandeGroupeDTO> => {
     // Seuls les restaurants cochés sont commandés ; les autres restent au panier.
-    const lignesChoisies = groupesPayables.flatMap(g => g.lines);
+    const lignesChoisies = groupesPayables.flatMap(g => g.lines.map(l => ({ l, heure: g.heureProgrammee })));
     if (!lignesChoisies.length) throw new Error('Sélectionnez au moins un restaurant à payer.');
+    const sansHeure = groupesPayables.filter(g => g.heureRequise);
+    if (sansHeure.length) {
+      throw new Error(`Choisissez une heure de livraison pour ${sansHeure.map(g => g.resto?.name ?? 'ce restaurant').join(', ')}.`);
+    }
     if (besoinAdresse && (!deliveryAddress || !deliveryAddress.adresse)) {
       throw new Error('Choisissez un lieu de livraison.');
     }
     // Un item par ligne de panier, TOUS restaurants confondus : le serveur
     // retrouve lui-même le restaurant de chaque plat_id (seule source de
     // vérité) et crée une Commande par restaurant livrable / à emporter.
-    const items = lignesChoisies.map(l => ({
+    const items = lignesChoisies.map(({ l, heure }) => ({
       plat_id: l.dish.id,
       quantite: l.qty,
       // On n'envoie QUE les identifiants d'options : le serveur retrouve les
@@ -915,6 +983,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // falsifiable.
       complements: l.complements.map(c => c.optionId),
       emporter: l.emporter,
+      // Même heure pour tous les plats du groupe → une seule commande programmée.
+      livraison_prevue_le: heure,
     }));
     const adresseText = deliveryAddress
       ? [deliveryAddress.adresse, deliveryAddress.details].filter(Boolean).join(' — ')
@@ -963,7 +1033,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     follows, toggleFollow, isFollowing: (id) => !!follows[id],
     pubLikes, togglePubLike, reloadPubLikes,
     cart, addToCart, cartDevise, cartInc, cartDec, cartRemove, cartSetEmporter, clearCart, removeCartForRestaurants,
-    removeCartForCommandes, basculerGroupePanier, selectionnerTousGroupes,
+    removeCartForCommandes, basculerGroupePanier, selectionnerTousGroupes, programmerGroupe,
     cartLines, cartGroups, cartCount, subtotal, deliveryFee, deliveryHorsZone, besoinAdresse,
     total: subtotal + deliveryFee,
     orders, reloadOrders, checkout, activeOrder, trackStep,

@@ -21,6 +21,7 @@ import { Brand, Radius, cardShadow } from '../constants/theme';
 import { useApp } from '../context/AppContext';
 import { formatKm, formatPrice, type Resto } from '../data/menuData';
 import { DishTile, PressableScale, bodyFont, displayFont } from './ui';
+import { LIBELLE_STATUT_RESTO, statutResto } from '../lib/creneaux';
 
 export const RESTO_CARD_H = 104;
 const GAP = 12;
@@ -99,6 +100,8 @@ function RestoNotifCard({ resto, onPress }: { resto: Resto; onPress: () => void 
   const { colors, mode } = useApp();
   // Fond opaque : les cartes empilées ne doivent pas se voir par transparence
   const fond = mode === 'dark' ? '#141b16' : '#ffffff';
+  const statut = statutResto(resto);
+  const couleurStatut = statut === 'ouvert' ? Brand.green : statut === 'precommande' ? Brand.yellow : '#8a8f8b';
   const gratuit = resto.fraisLivraison === 0;
 
   return (
@@ -120,14 +123,14 @@ function RestoNotifCard({ resto, onPress }: { resto: Resto; onPress: () => void 
 
         <View style={styles.logoRing}>
           <DishTile Icon={resto.icon} grad={resto.grad} image={resto.image} size={62} iconSize={26} radius={18} />
-          <View style={[styles.openDot, { backgroundColor: resto.isOpen ? Brand.green : '#8a8f8b', borderColor: fond }]} />
+          <View style={[styles.openDot, { backgroundColor: couleurStatut, borderColor: fond }]} />
         </View>
 
         <View style={{ flex: 1 }}>
           <View style={[styles.row, { gap: 6 }]}>
             <Text numberOfLines={1} style={[displayFont(15.5, '800'), { color: colors.text, flexShrink: 1 }]}>{resto.name}</Text>
-            <Text style={[bodyFont(10.5, '800'), { color: resto.isOpen ? Brand.green : colors.faint }]}>
-              {resto.isOpen ? 'Ouvert' : 'Fermé'}
+            <Text style={[bodyFont(10.5, '800'), { color: statut === 'ferme' ? colors.faint : couleurStatut }]}>
+              {LIBELLE_STATUT_RESTO[statut]}
             </Text>
           </View>
           <Text numberOfLines={1} style={[bodyFont(12, '600'), { color: colors.muted, marginTop: 2 }]}>{resto.cuisine}</Text>

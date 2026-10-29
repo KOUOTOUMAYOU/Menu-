@@ -11,6 +11,7 @@ import { Brand, Radius } from '../../constants/theme';
 import { useApp } from '../../context/AppContext';
 import { ScreenBg } from '../../components/ScreenBg';
 import { PressableScale, CenterMessage, displayFont, bodyFont } from '../../components/ui';
+import { BadgeProgramme } from '../../components/HorairesLivraison';
 import { useToast } from '../../context/ToastContext';
 import { fetchPool, acceptMission } from '../../services/livreur';
 import type { MissionPoolDTO } from '../../services/dto';
@@ -111,6 +112,11 @@ export default function MissionsScreen() {
                   <MapPin size={15} color={Brand.accent} strokeWidth={2.2} />
                   <Text style={[bodyFont(13, '600'), { color: colors.text }]}>Vers {m.zone_livraison || '—'}</Text>
                 </View>
+                {m.livraison_prevue_le && (
+                  <View style={{ marginTop: 8 }}>
+                    <BadgeProgramme iso={m.livraison_prevue_le} />
+                  </View>
+                )}
 
                 <View style={[styles.row, { marginTop: 12, justifyContent: 'space-between' }]}>
                   <View style={styles.row}>

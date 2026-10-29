@@ -8,7 +8,7 @@ import type {
   CategorieDTO, PlatDTO, RestoDTO, CommandeDTO, CommandeGroupeDTO,
   FavoriToggleDTO, AbonnementToggleDTO, RecommandationsDTO,
   ConversationDTO, MessageDTO, NoteResultDTO, CamerPayPaymentDTO, BanniereDTO,
-  EstimationLivraisonDTO,
+  EstimationLivraisonDTO, CreneauxRestoDTO,
 } from './dto';
 
 // ─── Catalogue ───────────────────────────────────────────────
@@ -140,6 +140,8 @@ export interface CreateOrderItem {
   complements?: number[];
   /** true = ce plat est à emporter (aucun frais de livraison). Défaut : livré. */
   emporter?: boolean;
+  /** Commande programmée : heure ISO choisie dans fetchCreneauxPanier. Absente = dès que possible. */
+  livraison_prevue_le?: string | null;
 }
 export interface CreateOrderParams {
   restaurant: number;
@@ -192,6 +194,11 @@ export interface CreateOrderGroupParams {
  *  la promesse est rejetée avec un message détaillant chaque restaurant. */
 export const createOrderGroup = (params: CreateOrderGroupParams) =>
   apiPost<CommandeGroupeDTO>('/client/commandes/groupees/', params, { auth: true });
+
+/** Créneaux de livraison pour des plats du panier : livrable maintenant ? sinon
+ *  heures programmables (7 jours), par restaurant. */
+export const fetchCreneauxPanier = (platIds: number[]) =>
+  apiGet<CreneauxRestoDTO[]>(`/client/creneaux/?plats=${platIds.join(',')}`);
 
 /** Paiement CamerPay unique pour tout le groupe (toutes ses commandes). */
 export const initiateCamerPayPaymentGroupe = (groupeId: number, phone?: string, operateur?: string) =>

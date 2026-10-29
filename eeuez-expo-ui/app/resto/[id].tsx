@@ -17,6 +17,7 @@ import { DishCardGrid } from '../../components/cards';
 import { ReservationModal } from '../../components/ReservationModal';
 import { PublicationComposer } from '../../components/PublicationComposer';
 import { alertError } from '../../services/errors';
+import { HorairesLivraison, PastilleLivraison } from '../../components/HorairesLivraison';
 
 function Stat({ value, label, color, colors }: { value: string; label: string; color: string; colors: any }) {
   return (
@@ -130,6 +131,11 @@ export default function RestoProfile() {
               <Text style={[bodyFont(13, '700'), { color: colors.text }]}>~{resto.tempsLivraison} min</Text>
             </View>
           </View>
+          {resto.horaires && !resto.horaires.touteHeure && (
+            <View style={{ marginTop: 10 }}>
+              <PastilleLivraison horaires={resto.horaires} colors={colors} />
+            </View>
+          )}
 
           {/* ─── Bouton Suivre + Réserver (actions primaires) ───── */}
           <View style={styles.primaryRow}>
@@ -227,6 +233,12 @@ export default function RestoProfile() {
               </View>
             </PressableScale>
           </ScrollView>
+
+          <HorairesLivraison
+            horaires={resto.horaires}
+            colors={colors}
+            note="Hors de ces heures, commandez quand même : vous choisirez l'heure de livraison au panier. Certains plats ont des horaires plus courts."
+          />
 
           <LocalisationResto
             nom={resto.name}

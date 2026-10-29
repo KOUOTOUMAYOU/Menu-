@@ -24,6 +24,7 @@ import {
 } from '../data/menuData';
 import type { CommandeDTO } from '../services/dto';
 import { DishTile, PressableScale, StatusPill, bodyFont, displayFont } from './ui';
+import { BadgeProgramme } from './HorairesLivraison';
 
 export const STATUT: Record<string, { label: string; color: string; bg: string; Icon: LucideIcon }> = {
   en_attente:     { label: 'En attente',     color: Brand.yellow,      bg: Brand.yellow + '18', Icon: Clock },
@@ -262,6 +263,11 @@ export function OrderHistoryCard({ order }: { order: CommandeDTO }) {
             <StatusPill Icon={st.Icon} label={st.label} color={st.color} bg={st.bg} />
             {order.emporter && <Text style={[bodyFont(11, '700'), { color: Brand.green }]}>À emporter</Text>}
           </View>
+          {order.livraison_prevue_le && !['livree', 'recuperee', 'refusee', 'annulee'].includes(order.statut) && (
+            <View style={{ marginTop: 6 }}>
+              <BadgeProgramme iso={order.livraison_prevue_le} emporter={!!order.emporter} />
+            </View>
+          )}
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={[displayFont(14, '800'), { color: colors.text }]}>{formatPrice(Number(order.montant_total), order.devise)}</Text>

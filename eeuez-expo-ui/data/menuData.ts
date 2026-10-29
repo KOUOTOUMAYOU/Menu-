@@ -11,6 +11,7 @@ import {
 import type { PlatDTO, RestoDTO, CategorieDTO } from '../services/dto';
 import { MEDIA_BASE_URL } from '../constants/api';
 import { categoryIcon } from '../lib/categoryIcons';
+import { mapHoraires, type Horaires } from '../lib/creneaux';
 
 export type Gradient = [string, string];
 
@@ -58,6 +59,8 @@ export interface Resto {
   livraisonActive: boolean;
   tempsLivraison: number;
   isOpen: boolean;
+  /** Créneaux de livraison ; null = toute heure (ou serveur antérieur). */
+  horaires: Horaires | null;
   isFollowing?: boolean;
   /** Renseignés par le moteur de recommandation (si position connue) */
   distanceKm?: number | null;
@@ -115,6 +118,10 @@ export interface Dish {
   ratingCount: number;
   /** Moments de repas (petit-déjeuner, dîner…) — bannières horaires. */
   momentIds: number[];
+  /** Horaire effectif de livraison (restaurant ∩ plat) ; null = toute heure. */
+  horaires: Horaires | null;
+  /** Le plat a ses propres horaires, plus restreints que ceux du restaurant. */
+  horairesPropres: boolean;
   /** Renseignés par le moteur de recommandation (si position connue) */
   distanceKm?: number | null;
   etaMin?: number | null;
@@ -262,6 +269,7 @@ export function mapResto(d: RestoDTO): Resto {
     livraisonActive: d.livraison_active ?? true,
     tempsLivraison: d.temps_livraison_moyen ?? 30,
     isOpen: d.is_open,
+    horaires: mapHoraires(d.horaires),
     isFollowing: d.is_following,
   };
 }
@@ -306,6 +314,8 @@ export function mapPlat(d: PlatDTO): Dish {
     myRating: d.ma_note ?? null,
     ratingCount: d.nombre_notes ?? 0,
     momentIds: d.moments ?? [],
+    horaires: mapHoraires(d.horaires),
+    horairesPropres: d.horaires_propres ?? false,
   };
 }
 

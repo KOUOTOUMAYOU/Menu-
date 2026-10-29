@@ -24,6 +24,7 @@ import { KenteStripe, PressableScale, Loader, displayFont, bodyFont } from '../.
 import { StarRating } from '../../components/StarRating';
 import { SelecteurComplements } from '../../components/SelecteurComplements';
 import { friendlyMessage } from '../../services/errors';
+import { HorairesLivraison, PastilleLivraison } from '../../components/HorairesLivraison';
 
 function StatCard({ Icon, color, value, label, bg, border }: {
   Icon: any; color: string; value: string; label: string; bg: string; border: string;
@@ -236,6 +237,13 @@ export default function DishDetail() {
             )}
           </View>
 
+          {/* Créneau de livraison : précommande possible hors créneau (heure à choisir au panier) */}
+          {dish.horaires && !dish.horaires.touteHeure && (
+            <View style={{ marginTop: 10 }}>
+              <PastilleLivraison horaires={dish.horaires} colors={colors} />
+            </View>
+          )}
+
           <View style={styles.statsRow}>
             <StatCard Icon={Flame} color={Brand.yellow} value={dish.orders} label="commandes" bg={colors.surface} border={colors.border} />
             <StatCard Icon={Heart} color="#ff6b70" value={dish.likes} label="j'aime" bg={colors.surface} border={colors.border} />
@@ -281,6 +289,13 @@ export default function DishDetail() {
               <Text style={[bodyFont(13.5, '500'), { color: colors.muted, marginTop: 8, lineHeight: 20 }]}>{dish.description}</Text>
             </>
           ) : null}
+
+          <HorairesLivraison
+            horaires={dish.horaires}
+            colors={colors}
+            titre={dish.horairesPropres ? 'Ce plat est livré' : 'Horaires de livraison'}
+            note="En dehors de ces heures, vous pouvez commander maintenant et choisir votre heure de livraison au panier."
+          />
 
           {/* Ingrédients */}
           {dish.composition.length > 0 && (

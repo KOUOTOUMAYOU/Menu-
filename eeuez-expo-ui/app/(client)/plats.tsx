@@ -22,6 +22,7 @@ import { AvisZone } from '../../components/AvisZone';
 import {
   DishFilterModal, DEFAULT_FILTERS, countActiveFilters, type DishFilters,
 } from '../../components/DishFilterModal';
+import { etatLivraison } from '../../lib/creneaux';
 
 type Mode = 'plats' | 'restos';
 
@@ -117,7 +118,9 @@ export default function PlatsScreen() {
       const okNote = f.minNote === 0 || d.noteValue >= f.minNote;
       const okPopular = !f.popularOnly || d.isPopular;
       const okDelivery = !f.freeDelivery || d.fraisLivraison === 0;
-      const okOpen = !f.openOnly || (restoById(d.restoId)?.isOpen ?? true);
+      // « Ouverts » : restaurant ouvert ET plat livrable maintenant (créneaux)
+      const okOpen = !f.openOnly
+        || ((restoById(d.restoId)?.isOpen ?? true) && etatLivraison(d.horaires).livrableMaintenant);
       return okCat && okQuery && okPrice && okNote && okPopular && okDelivery && okOpen;
     });
 

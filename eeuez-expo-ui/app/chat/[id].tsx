@@ -21,6 +21,7 @@ import { iconForPlat, gradForId, absMedia, formatPrice } from '../../data/menuDa
 import { DishTile, PressableScale, FadeSlideIn, Loader, displayFont, bodyFont } from '../../components/ui';
 import { useToast } from '../../context/ToastContext';
 import { useTempsReel } from '../../lib/tempsReel';
+import { LIBELLE_STATUT_RESTO, statutResto } from '../../lib/creneaux';
 
 
 /** Message optimiste : affiché avant confirmation serveur, en opacité réduite. */
@@ -151,13 +152,19 @@ export default function ChatScreen() {
                   {resto && (
                     <View style={[
                       styles.online,
-                      resto.isOpen
+                      statutResto(resto) === 'ouvert'
                         ? { backgroundColor: Brand.green + '22', borderColor: Brand.green + '55' }
-                        : { backgroundColor: colors.surface2, borderColor: colors.border },
+                        : statutResto(resto) === 'precommande'
+                          ? { backgroundColor: Brand.yellow + '22', borderColor: Brand.yellow + '55' }
+                          : { backgroundColor: colors.surface2, borderColor: colors.border },
                     ]}>
-                      <View style={[styles.onlineDot, { backgroundColor: resto.isOpen ? Brand.green : colors.faint }]} />
-                      <Text style={[bodyFont(10.5, '700'), { color: resto.isOpen ? '#8fd6a8' : colors.faint }]}>
-                        {resto.isOpen ? 'Ouvert' : 'Fermé'}
+                      <View style={[styles.onlineDot, {
+                        backgroundColor: { ouvert: Brand.green, precommande: Brand.yellow, ferme: colors.faint }[statutResto(resto)],
+                      }]} />
+                      <Text style={[bodyFont(10.5, '700'), {
+                        color: { ouvert: '#8fd6a8', precommande: Brand.yellow, ferme: colors.faint }[statutResto(resto)],
+                      }]}>
+                        {LIBELLE_STATUT_RESTO[statutResto(resto)]}
                       </Text>
                     </View>
                   )}

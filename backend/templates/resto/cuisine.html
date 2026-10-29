@@ -417,7 +417,8 @@
     Object.keys(etat).forEach(function (id) {
       var e = etat[id], chrono = e.el.querySelector('.chrono span');
       if (!chrono) return;
-      var s = Math.max(0, Math.floor((maintenant() - new Date(e.data.cree_le).getTime()) / 1000));
+      // Commande programmée : le chrono part du début de préparation prévu (cf. cuisine_ws)
+      var s = Math.max(0, Math.floor((maintenant() - new Date(e.data.debut || e.data.cree_le).getTime()) / 1000));
       chrono.textContent = duree(s);
       var boite = chrono.parentNode;
       boite.classList.toggle('moyen', s >= SEUIL_MOYEN && s < SEUIL_TARD);

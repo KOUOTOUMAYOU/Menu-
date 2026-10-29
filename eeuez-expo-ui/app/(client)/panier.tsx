@@ -24,6 +24,7 @@ import { useGardeDemo } from '../../hooks/useGardeDemo';
 import { useToast } from '../../context/ToastContext';
 import { animateListChange } from '../../lib/layoutAnimation';
 import { friendlyMessage } from '../../services/errors';
+import { ChoixHeureLivraison } from '../../components/ChoixHeureLivraison';
 
 /** Logos embarqués (repli quand l'admin n'a pas téléversé de logo). */
 const LOGOS_LOCAUX: Record<string, ImageSourcePropType> = {
@@ -255,6 +256,9 @@ function CartGroupSection({ group, avecCase }: { group: CartGroup; avecCase: boo
 
       {lines.map(line => <CartLineRow key={line.cle} line={line} dimmed={horsZone || !selectionne} />)}
 
+      {/* Dès que possible / heure programmée (créneaux du restaurant) */}
+      {!horsZone && selectionne && <ChoixHeureLivraison group={group} />}
+
       {!selectionne && !horsZone && (
         <Text style={[bodyFont(12, '600'), { color: colors.muted, marginTop: -4, marginBottom: 4 }]}>
           Non inclus dans ce paiement — ces plats restent dans votre panier pour plus tard.
@@ -292,6 +296,8 @@ export default function PanierScreen() {
   // Groupes livrés payables uniquement (les groupes à emporter n'ont pas de
   // frais / distance à afficher dans le récapitulatif « Livraison »).
   const groupesLivrables = groupesPayables.filter(g => !g.emporter);
+  // Hors créneau sans heure choisie : le paiement attend une heure (ou que le client décoche ce restaurant).
+  const groupesSansHeure = groupesPayables.filter(g => g.heureRequise);
   const router = useRouter();
   const toast = useToast();
   // Le compte de démonstration peut remplir un panier, mais pas commander.
@@ -758,6 +764,12 @@ export default function PanierScreen() {
                 ) : groupesPayables.length === 0 ? (
                   <View style={[styles.checkout, { backgroundColor: colors.border, marginTop: 16 }]}>
                     <Text style={[bodyFont(15.5, '800'), { color: colors.muted }]}>Cochez un restaurant à payer</Text>
+                  </View>
+                ) : groupesSansHeure.length > 0 ? (
+                  <View style={[styles.checkout, { backgroundColor: colors.border, marginTop: 16 }]}>
+                    <Text numberOfLines={1} style={[bodyFont(15.5, '800'), { color: colors.muted }]}>
+                      Choisissez une heure{groupesSansHeure.length === 1 && groupesSansHeure[0].resto ? ` · ${groupesSansHeure[0].resto.name}` : ''}
+                    </Text>
                   </View>
                 ) : (besoinAdresse && deliveryHorsZone) ? (
                   <View style={[styles.checkout, { backgroundColor: colors.border, marginTop: 16 }]}>

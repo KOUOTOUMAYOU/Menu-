@@ -13,6 +13,8 @@ import {
 import { Brand, Radius } from '../../constants/theme';
 import { useApp } from '../../context/AppContext';
 import { displayFont, bodyFont, PressableScale } from '../../components/ui';
+import { BadgeProgramme } from '../../components/HorairesLivraison';
+import { jourDeCommande } from '../../lib/creneaux';
 import { ScreenBg } from '../../components/ScreenBg';
 import { fetchCommandesResto } from '../../services/restoMenu';
 import type { CommandeDTO } from '../../services/dto';
@@ -82,6 +84,12 @@ function CommandeCard({ commande }: { commande: CommandeDTO }) {
         ))}
       </View>
 
+      {commande.livraison_prevue_le && (
+        <View style={{ paddingHorizontal: 14, paddingBottom: 8 }}>
+          <BadgeProgramme iso={commande.livraison_prevue_le} emporter={!!commande.emporter} />
+        </View>
+      )}
+
       {/* Pied */}
       <View style={[s.cardFoot, { borderTopColor: colors.border }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
@@ -124,7 +132,7 @@ export default function CommandesScreen() {
   // Filtrage
   const today = new Date().toISOString().slice(0, 10);
   const visibles = commandes
-    .filter(c => c.created_at.startsWith(today))
+    .filter(c => jourDeCommande(c) === today)
     .filter(c => filtre === 'tous' || c.statut === filtre)
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
