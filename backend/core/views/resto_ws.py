@@ -24,7 +24,7 @@ from core.models import (
     Publication, PublicationMedia, PublicationCommentaire, PublicationLike,
     GroupeComplement, OptionComplement, ElementInclus, MomentRepas,
 )
-from core import fidelite
+from core import creneaux, fidelite
 from core.periodes import bornes_jour, bornes_mois, mois_precedent
 from core.delivery import parser_bareme_livraison, remplacer_bareme_livraison
 from core.publications_utils import (
@@ -323,6 +323,10 @@ def enregistrer_plat(request, plat, resto, admin=False):
     if type_plat not in dict(Plat.TYPE_PLAT_CHOICES):
         messages.error(request, 'Veuillez choisir le type de plat.')
         return None
+    lignes_creneaux, erreur = creneaux.lire_formulaire(request.POST)
+    if erreur:
+        messages.error(request, erreur)
+        return None
 
     if plat is None:
         plat = Plat(restaurant=resto)
@@ -358,6 +362,7 @@ def enregistrer_plat(request, plat, resto, admin=False):
     plat.moments.set(MomentRepas.objects.filter(pk__in=request.POST.getlist('moments')))
     _enregistrer_complements(plat, request.POST)
     _enregistrer_inclus(plat, request.POST)
+    creneaux.remplacer(plat, lignes_creneaux)
     return plat
 
 
@@ -379,6 +384,7 @@ def contexte_formulaire_plat(plat, resto):
             plat.groupes_complements.prefetch_related('options') if plat else []
         ),
         'inclus': plat.elements_inclus.all() if plat else [],
+        **creneaux.contexte_formulaire(plat),
     }
 
 
@@ -787,6 +793,14 @@ def profil(request):
             messages.success(request, 'Profil mis à jour.')
         elif form == 'bareme':
             _enregistrer_bareme_livraison(request, resto)
+        elif form == 'creneaux':
+            lignes, erreur = creneaux.lire_formulaire(request.POST)
+            if erreur:
+                messages.error(request, erreur)
+            else:
+                creneaux.remplacer(resto, lignes)
+                messages.success(request, 'Horaires de livraison enregistrés.' if lignes
+                                 else 'Livraison à toute heure.')
         elif form == 'position':
             # Position actuelle capturée par le navigateur (géolocalisation)
             try:
@@ -814,6 +828,7 @@ def profil(request):
     return render(request, 'resto/profil.html', {
         'resto': resto, 'active_page': 'profil',
         'paliers': resto.paliers_livraison.all(),
+        **creneaux.contexte_formulaire(resto),
     })
 
 

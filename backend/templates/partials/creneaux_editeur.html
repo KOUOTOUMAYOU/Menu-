@@ -1,0 +1,129 @@
+{# ═══════════════════════════════════════════════════════════
+   Éditeur des créneaux de livraison (jour par jour), à inclure DANS un <form>.
+   Partagé par resto/profil.html (créneaux du restaurant) et
+   partials/plat_form_corps.html (créneaux propres d'un plat).
+   Contexte : creneaux_actifs, creneaux_jours (core/creneaux.contexte_formulaire) ;
+   `cible` = 'plat' pour les libellés d'un plat.
+   Lu côté serveur par core/creneaux.lire_formulaire.
+   ═══════════════════════════════════════════════════════════ #}
+<div class="crn" data-creneaux-editeur>
+  <div class="crn-modes">
+    <label class="crn-mode">
+      <input type="radio" name="creneaux_mode" value="toute_heure" {% if not creneaux_actifs %}checked{% endif %}>
+      <span>{% if cible == 'plat' %}Suit les horaires du restaurant{% else %}Livraison à toute heure{% endif %}</span>
+    </label>
+    <label class="crn-mode">
+      <input type="radio" name="creneaux_mode" value="horaires" {% if creneaux_actifs %}checked{% endif %}>
+      <span>{% if cible == 'plat' %}Horaires propres à ce plat{% else %}Seulement à certaines heures{% endif %}</span>
+    </label>
+  </div>
+
+  <div class="crn-semaine" data-semaine {% if not creneaux_actifs %}hidden{% endif %}>
+    {% for j in creneaux_jours %}
+    <div class="crn-jour" data-jour="{{ j.jour }}">
+      <div class="crn-jour-nom">{{ j.nom }}</div>
+      <div class="crn-plages" data-plages>
+        {% for p in j.plages %}
+        <div class="crn-plage" data-plage>
+          <input type="hidden" name="creneau_jour" value="{{ j.jour }}">
+          <input type="time" name="creneau_debut" value="{{ p.debut }}" class="input-field" required>
+          <span class="crn-fleche">→</span>
+          <input type="time" name="creneau_fin" value="{{ p.fin }}" class="input-field" required>
+          <button type="button" class="crn-retirer" data-retirer title="Retirer cette plage" aria-label="Retirer cette plage">×</button>
+        </div>
+        {% endfor %}
+        <span class="crn-ferme" data-ferme>Pas de livraison</span>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" data-ajouter>+ Plage</button>
+    </div>
+    {% endfor %}
+    <div class="crn-pied">
+      <button type="button" class="btn btn-secondary btn-sm" data-copier>Copier le lundi sur tous les jours</button>
+      <span>Une plage qui finit avant son début passe minuit (22:00 → 02:00). 00:00 → 00:00 = toute la journée.
+        {% if cible == 'plat' %}Le plat n'est livré que pendant les heures communes avec celles du restaurant.{% endif %}</span>
+    </div>
+  </div>
+</div>
+
+<style>
+  .crn-modes { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
+  .crn-mode { display:flex; align-items:center; gap:8px; padding:10px 14px; border:1px solid var(--border);
+              border-radius:10px; cursor:pointer; }
+  .crn-mode:has(input:checked) { border-color:#f26a1b; background:rgba(242,106,27,0.10); }
+  .crn-semaine { display:flex; flex-direction:column; gap:8px; }
+  .crn-jour { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:10px 12px;
+              background:var(--bg-tertiary); border:1px solid var(--border); border-radius:10px; }
+  .crn-jour-nom { width:86px; font-weight:600; flex-shrink:0; }
+  .crn-plages { display:flex; flex-wrap:wrap; gap:8px; flex:1; align-items:center; }
+  .crn-plage { display:flex; align-items:center; gap:6px; }
+  .crn-plage .input-field { width:auto; padding:6px 8px; }
+  .crn-fleche { color:var(--text-muted); }
+  .crn-retirer { border:none; background:none; color:var(--text-muted); font-size:1.2rem; cursor:pointer; padding:0 4px; }
+  .crn-retirer:hover { color:var(--accent-red); }
+  .crn-ferme { color:var(--text-muted); font-size:0.85rem; }
+  .crn-plages:has([data-plage]) .crn-ferme { display:none; }
+  .crn-pied { display:flex; flex-wrap:wrap; align-items:center; gap:12px; font-size:0.78rem; color:var(--text-muted); margin-top:4px; }
+</style>
+
+<script>
+(function () {
+  if (window.__creneauxEditeur) return;  // inclus plusieurs fois : un seul script
+  window.__creneauxEditeur = true;
+
+  function plage(jour, debut, fin) {
+    var div = document.createElement('div');
+    div.className = 'crn-plage';
+    div.setAttribute('data-plage', '');
+    div.innerHTML =
+      '<input type="hidden" name="creneau_jour" value="' + jour + '">' +
+      '<input type="time" name="creneau_debut" class="input-field" required value="' + (debut || '12:00') + '">' +
+      '<span class="crn-fleche">→</span>' +
+      '<input type="time" name="creneau_fin" class="input-field" required value="' + (fin || '15:00') + '">' +
+      '<button type="button" class="crn-retirer" data-retirer title="Retirer cette plage" aria-label="Retirer cette plage">×</button>';
+    return div;
+  }
+
+  function init(editeur) {
+    var semaine = editeur.querySelector('[data-semaine]');
+
+    // Masqué = désactivé : ni envoyé, ni bloqué par `required`.
+    function majMode() {
+      var actif = editeur.querySelector('input[name="creneaux_mode"]:checked').value === 'horaires';
+      semaine.hidden = !actif;
+      semaine.querySelectorAll('input').forEach(function (i) { i.disabled = !actif; });
+    }
+
+    editeur.addEventListener('change', function (e) {
+      if (e.target.name === 'creneaux_mode') majMode();
+    });
+    editeur.addEventListener('click', function (e) {
+      var bouton = e.target.closest('button');
+      if (!bouton || !editeur.contains(bouton)) return;
+      if (bouton.hasAttribute('data-retirer')) {
+        bouton.closest('[data-plage]').remove();
+      } else if (bouton.hasAttribute('data-ajouter')) {
+        var jour = bouton.closest('[data-jour]');
+        var plages = jour.querySelector('[data-plages]');
+        plages.insertBefore(plage(jour.getAttribute('data-jour')), plages.querySelector('[data-ferme]'));
+      } else if (bouton.hasAttribute('data-copier')) {
+        var jours = semaine.querySelectorAll('[data-jour]');
+        var modele = Array.prototype.map.call(jours[0].querySelectorAll('[data-plage]'), function (p) {
+          return [p.querySelector('[name="creneau_debut"]').value, p.querySelector('[name="creneau_fin"]').value];
+        });
+        Array.prototype.slice.call(jours, 1).forEach(function (jour) {
+          var plages = jour.querySelector('[data-plages]');
+          plages.querySelectorAll('[data-plage]').forEach(function (p) { p.remove(); });
+          modele.forEach(function (m) {
+            plages.insertBefore(plage(jour.getAttribute('data-jour'), m[0], m[1]), plages.querySelector('[data-ferme]'));
+          });
+        });
+      }
+    });
+    majMode();
+  }
+
+  function demarrer() { document.querySelectorAll('[data-creneaux-editeur]').forEach(init); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', demarrer);
+  else demarrer();
+})();
+</script>

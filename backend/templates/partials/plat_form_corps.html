@@ -145,6 +145,10 @@
   <div id="inclus"></div>
   <button type="button" class="btn btn-secondary btn-sm" onclick="ajouterInclus()">+ Ajouter un élément</button>
 
+  {# ── Créneaux de livraison propres au plat (sinon : ceux du restaurant) ── #}
+  <h3 class="section-title" style="margin-top:26px;">Horaires de livraison</h3>
+  {% include 'partials/creneaux_editeur.html' with cible='plat' %}
+
   {% if mode_admin %}
   <div class="glass-card" style="padding:16px;margin-top:22px;border-color:rgba(59,130,246,.35);">
     <div style="font-weight:700;color:var(--text-primary);margin-bottom:8px;">Réglages administrateur</div>

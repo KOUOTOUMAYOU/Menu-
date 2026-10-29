@@ -295,3 +295,58 @@ def verifier(restaurant, plats, heure, maintenant=None):
     if not livrable_a(restaurant, horaire, heure):
         raise HeureInvalide('hors_creneau', f"{nom} ne livre pas {_libelle(restaurant, heure)}.")
     return heure
+
+
+# ── Formulaire web (espace restaurant, admin) ───────────────
+# Le gabarit partials/creneaux_editeur.html envoie `creneaux_mode`
+# (« toute_heure » / « horaires ») et des lignes parallèles
+# creneau_jour[] / creneau_debut[] / creneau_fin[] (« HH:MM »).
+
+def lire_formulaire(post):
+    """→ (lignes, erreur). `lignes` : [] pour « toute heure », sinon une liste
+    de dicts {jour, debut, fin} (time). `erreur` : texte à afficher, ou None."""
+    from datetime import time as dtime
+    if post.get('creneaux_mode') != 'horaires':
+        return [], None
+    lignes = []
+    for jour, debut, fin in zip(post.getlist('creneau_jour'), post.getlist('creneau_debut'),
+                                post.getlist('creneau_fin')):
+        if not (debut or fin):
+            continue
+        try:
+            jour = int(jour)
+            h1, m1 = (int(x) for x in debut.split(':')[:2])
+            h2, m2 = (int(x) for x in fin.split(':')[:2])
+            if not 0 <= jour <= 6:
+                raise ValueError
+            lignes.append({'jour': jour, 'debut': dtime(h1, m1), 'fin': dtime(h2, m2)})
+        except (TypeError, ValueError):
+            return None, 'Créneau invalide : indiquez une heure de début et de fin pour chaque plage.'
+    if not lignes:
+        return None, 'Ajoutez au moins un créneau, ou choisissez « à toute heure ».'
+    return lignes, None
+
+
+def remplacer(cible, lignes):
+    """Remplace les créneaux d'un restaurant ou d'un plat ([] = toute heure)."""
+    from django.db import transaction
+    from core.models import CreneauLivraison, Plat
+    lien = {'plat': cible} if isinstance(cible, Plat) else {'restaurant': cible}
+    with transaction.atomic():
+        CreneauLivraison.objects.filter(**lien).delete()
+        CreneauLivraison.objects.bulk_create([CreneauLivraison(**lien, **l) for l in lignes])
+
+
+def contexte_formulaire(cible):
+    """Contexte de partials/creneaux_editeur.html : les 7 jours avec leurs
+    plages telles que saisies (non fusionnées)."""
+    existants = _creneaux(cible)
+    return {
+        'creneaux_actifs': bool(existants),
+        'creneaux_jours': [
+            {'jour': i, 'nom': nom, 'plages': [
+                {'debut': f"{c.debut:%H:%M}", 'fin': f"{c.fin:%H:%M}"} for c in existants if c.jour == i
+            ]}
+            for i, nom in enumerate(NOMS_JOURS)
+        ],
+    }
