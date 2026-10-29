@@ -15,7 +15,8 @@ from django.utils import timezone
 from core.models import TentativePaiement
 from core.paiements import alertes
 from core.paiements.traitement import verifier_tentative
-from core.paiements.versements import agregateurs_sans_verification, verifier_tentative_versement
+from core.paiements.registre import ADAPTATEURS
+from core.paiements.versements import agregateurs_sans_verification, tresorerie, verifier_tentative_versement
 
 AGE_MINIMUM = timedelta(minutes=3)      # laisse au webhook le temps d'arriver
 AGE_MAXIMUM = timedelta(hours=48)       # au-delà, l'opérateur a abandonné
@@ -60,23 +61,29 @@ class Command(BaseCommand):
             sens='retrait', statut='en_attente', created_at__lte=maintenant - SEUIL_ALERTE,
             created_at__gte=maintenant - AGE_MAXIMUM,
         )
-        versements_bloques = retraits_anciens.exclude(agregateur__in=manuels).count()
+        # Chaque agrégateur a son délai normal (CamerPay : approbation manuelle des lots)
+        versements_bloques = sum(
+            1 for t in retraits_anciens.exclude(agregateur__in=manuels).only('agregateur', 'created_at')
+            if t.created_at <= maintenant - getattr(ADAPTATEURS.get(t.agregateur), 'delai_versement_normal', SEUIL_ALERTE)
+        )
         a_confirmer = retraits_anciens.filter(agregateur__in=manuels).count()
         if a_confirmer:
             alertes.alerter(
                 titre=f'{a_confirmer} versement(s) à confirmer à la main',
-                message=("Ces versements passent par un agrégateur sans suivi automatique (CamerPay). "
+                message=("Ces versements passent par un agrégateur sans suivi automatique. "
                          "Vérifiez-les dans son tableau de bord, puis marquez le retrait « payé »."),
                 niveau='avertissement', details={'versements_a_confirmer': a_confirmer},
                 cle_anti_rafale='versements-a-confirmer',
             )
         if versements_bloques:
             alertes.alerter(
-                titre=f'{versements_bloques} versement(s) sans résultat depuis plus de 45 min',
+                titre=f'{versements_bloques} versement(s) sans résultat au-delà du délai normal',
                 message="Restaurants / livreurs : l'agrégateur n'a pas confirmé ces versements. Vérifiez son tableau de bord avant toute relance.",
                 niveau='critique', details={'versements_bloques': versements_bloques},
                 cle_anti_rafale='versements-bloques',
             )
+
+        self._surveiller_tresorerie()
 
         bloques = TentativePaiement.objects.filter(
             sens='encaissement', statut='en_attente', created_at__lte=maintenant - SEUIL_ALERTE,
@@ -94,3 +101,39 @@ class Command(BaseCommand):
             f"{bilan['echoues']} échoué(s) · {bloques} bloqué(s) — Versements : {versements['verifies']} vérifié(s) · "
             f"{versements['verses']} versé(s) · {versements['echoues']} échoué(s) · {versements_bloques} bloqué(s)"
         ))
+
+    def _surveiller_tresorerie(self):
+        """Alerte si les soldes de retrait ne couvrent pas les retraits en
+        attente d'un pays, ou si un agrégateur passe sous le seuil réglé
+        (SEUIL_ALERTE_SOLDE_RETRAIT). Ne bloque jamais la vérification."""
+        from django.conf import settings
+        seuil = int(getattr(settings, 'SEUIL_ALERTE_SOLDE_RETRAIT', 0) or 0)
+        try:
+            pays = tresorerie()
+        except Exception:
+            return
+        for ligne in pays:
+            if ligne['insuffisant']:
+                alertes.alerter(
+                    titre=f"Trésorerie de retrait insuffisante ({ligne['pays']})",
+                    message=(f"{ligne['a_verser']} à verser aux restaurants, {ligne['disponible']} disponibles chez "
+                             "les agrégateurs de retrait. Rechargez un compte avant d'approuver les retraits."),
+                    niveau='critique',
+                    details={'pays': ligne['pays'], 'a_verser': ligne['a_verser'], 'disponible': ligne['disponible'],
+                             **{s['agregateur']: s['montant'] if s['montant'] is not None else s['erreur']
+                                for s in ligne['soldes']}},
+                    cle_anti_rafale=f"tresorerie-insuffisante:{ligne['pays']}",
+                )
+            if not seuil:
+                continue
+            for solde in ligne['soldes']:
+                if solde['montant'] is not None and solde['montant'] < seuil:
+                    alertes.alerter(
+                        titre=f"Solde {solde['agregateur']} sous le seuil ({ligne['pays']})",
+                        message=(f"{solde['montant']} {solde['devise']} restants (seuil : {seuil}). "
+                                 "Pensez à recharger ce compte de retrait."),
+                        niveau='avertissement',
+                        details={'agregateur': solde['agregateur'], 'pays': ligne['pays'],
+                                 'solde': f"{solde['montant']} {solde['devise']}", 'seuil': seuil},
+                        cle_anti_rafale=f"solde-seuil:{solde['agregateur']}:{ligne['pays']}",
+                    )

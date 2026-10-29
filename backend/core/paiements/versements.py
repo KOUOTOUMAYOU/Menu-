@@ -44,6 +44,7 @@ def verser(*, objet, reference, montant, pays_code, ville, operateur, telephone,
     if not codes:
         return None, None
     devise = routeur.devise_du_pays(pays_code)
+    codes = _par_solde(codes, montant, pays_code, devise, reference)
     base = settings.APP_BASE_URL.rstrip('/')
     echecs = []
     resultat, code = None, None
@@ -75,6 +76,8 @@ def verser(*, objet, reference, montant, pays_code, ville, operateur, telephone,
         tentative.duree_ms = int((time.monotonic() - debut) * 1000)
         tentative.save(update_fields=['statut', 'provider_reference', 'jeton_notification', 'erreur', 'duree_ms'])
 
+        if resultat.statut != ECHEC:
+            oublier_solde(code)  # le solde a (peut-être) bougé
         if resultat.statut in (VERSE, EN_COURS):
             if echecs:
                 _alerter_bascule(echecs, ad.nom, reference, montant, devise, pays_code, operateur)
@@ -104,6 +107,33 @@ def verser(*, objet, reference, montant, pays_code, ville, operateur, telephone,
         cle_anti_rafale=f'versement-impossible:{reference}',
     )
     return resultat, None
+
+
+def _par_solde(codes, montant, pays_code, devise, reference):
+    """Agrégateurs dont le solde CONNU ne couvre pas le montant : essayés en
+    dernier (le solde en cache peut dater de 2 min, on ne les exclut pas).
+    Solde inconnu (non exposé, injoignable) : ordre de l'admin conservé."""
+    suffisants, insuffisants = [], []
+    for code in codes:
+        solde = solde_disponible(code, pays_code, devise)
+        (insuffisants if solde is not None and solde < montant else suffisants).append((code, solde))
+    for code, solde in insuffisants:
+        alerter_solde_bas(code, pays_code, solde, devise, besoin=montant, reference=reference)
+    return [c for c, _ in suffisants] + [c for c, _ in insuffisants]
+
+
+def alerter_solde_bas(code, pays_code, solde, devise, *, besoin, reference=''):
+    nom = ADAPTATEURS[code].nom
+    alertes.alerter(
+        titre=f'Solde {nom} insuffisant pour les retraits ({pays_code})',
+        message=(f"Le solde {nom} ({solde} {devise}) ne couvre pas {besoin} {devise}. "
+                 "Les versements passent par l'agrégateur de secours : rechargez ce compte "
+                 "ou faites-y passer davantage d'encaissements."),
+        niveau='avertissement',
+        details={'agregateur': nom, 'pays': pays_code, 'solde': f'{solde} {devise}', 'besoin': f'{besoin} {devise}',
+                 **({'reference': reference} if reference else {})},
+        cle_anti_rafale=f'solde-bas:{code}:{pays_code}',
+    )
 
 
 def _alerter_bascule(echecs, nom_secours, reference, montant, devise, pays_code, operateur):
@@ -261,13 +291,43 @@ def _notifier_livreur(paiement):
 DUREE_CACHE_SOLDES_S = 120
 
 
+def soldes_agregateur(code):
+    """Soldes d'un agrégateur, mis en cache 2 min : [{'pays', 'montant', 'devise'}]
+    ou {'erreur': …} s'il est injoignable."""
+    from django.core.cache import cache
+    cle = f'paiement:soldes:{code}'
+    lignes = cache.get(cle)
+    if lignes is None:
+        try:
+            lignes = ADAPTATEURS[code].soldes()
+        except Exception as exc:
+            logger.warning('Soldes %s indisponibles : %s', code, exc)
+            lignes = {'erreur': str(exc)[:120] or 'injoignable'}
+        cache.set(cle, lignes, DUREE_CACHE_SOLDES_S)
+    return lignes
+
+
+def oublier_solde(code):
+    from django.core.cache import cache
+    cache.delete(f'paiement:soldes:{code}')
+
+
+def solde_disponible(code, pays_code, devise):
+    """Solde connu de l'agrégateur pour ce pays et cette devise, sinon None."""
+    lignes = soldes_agregateur(code)
+    if not isinstance(lignes, list):
+        return None
+    montants = [s['montant'] for s in lignes
+                if s.get('pays') == pays_code and (s.get('devise') or devise) == devise and s.get('montant') is not None]
+    return sum(montants) if montants else None
+
+
 def tresorerie():
     """Par pays : retraits restant à verser face aux soldes des agrégateurs qui
     y versent (routes « retrait »). Les soldes sont mis en cache 2 min : la page
     n'interroge pas les agrégateurs à chaque affichage.
 
     [{'pays', 'a_verser', 'disponible', 'insuffisant', 'soldes': [{'agregateur', 'montant', 'devise', 'erreur'}]}]"""
-    from django.core.cache import cache
     from core.models import RetraitFonds
     cfg = routeur.config()
     agregateurs_par_pays = {}
@@ -280,18 +340,8 @@ def tresorerie():
         pays = routeur.pays_code_de(retrait.restaurant.pays)
         a_verser[pays] = a_verser.get(pays, 0) + int(retrait.montant)
 
-    soldes = {}
-    for code in sorted(set().union(*agregateurs_par_pays.values()) if agregateurs_par_pays else ()):
-        cle = f'paiement:soldes:{code}'
-        lignes = cache.get(cle)
-        if lignes is None:
-            try:
-                lignes = ADAPTATEURS[code].soldes()
-            except Exception as exc:
-                logger.warning('Soldes %s indisponibles : %s', code, exc)
-                lignes = {'erreur': str(exc)[:120] or 'injoignable'}
-            cache.set(cle, lignes, DUREE_CACHE_SOLDES_S)
-        soldes[code] = lignes
+    soldes = {code: soldes_agregateur(code)
+              for code in sorted(set().union(*agregateurs_par_pays.values()) if agregateurs_par_pays else ())}
 
     resultat = []
     for pays in sorted(set(agregateurs_par_pays) | set(a_verser)):

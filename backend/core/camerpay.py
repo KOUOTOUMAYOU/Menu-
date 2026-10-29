@@ -217,39 +217,152 @@ def _formes_montant(amount):
     return formes
 
 
-def initier_payout_batch(*, reference, beneficiaries):
-    """Crée un batch de versements Mobile Money (décaissement).
+# ─── Décaissement (POST /api/payouts/batch) ─────────────────────────────────
+# Deux documentations CamerPay coexistent et nomment différemment les mêmes
+# champs (page « Mass Payout » : reference / callback_url / external_id ;
+# référence OpenAPI : external_reference / label / reference). On envoie les
+# deux formes : un champ inconnu est ignoré, un champ manquant serait refusé.
+# Doc : https://camerpay.biz/docs/mass-payout et https://camerpay.biz/docs/openapi.json
 
-    `beneficiaries` : liste de dicts {phone, amount, name, operator}.
+# Statut d'une ligne de versement → résultat. Tout statut absent d'ici
+# (pending, pending_approval, approved, processing…) = encore en cours.
+LIGNE_VERSEE = {'executed', 'completed', 'success', 'successful', 'paid'}
+LIGNE_ECHOUEE = {'failed', 'rejected', 'cancelled', 'canceled'}
+# Statut du lot entier qui condamne toutes ses lignes
+LOT_ECHOUE = {'cancelled', 'canceled', 'rejected', 'failed'}
+
+# Mots qui, dans un refus CamerPay, signalent un solde insuffisant
+SIGNES_SOLDE_INSUFFISANT = ('solde', 'insuffisant', 'insufficient', 'balance', 'fonds')
+# … et un numéro de bénéficiaire faux (inutile de réessayer ailleurs)
+SIGNES_NUMERO_FAUX = ('phone', 'téléphone', 'telephone', 'numéro', 'numero', 'msisdn')
+
+
+class ErreurPayout(Exception):
+    """Refus ou panne lors d'un appel de versement.
+    `envoye` : la demande a-t-elle pu être traitée par CamerPay ?"""
+
+    def __init__(self, message, *, envoye=False, http=None):
+        super().__init__(message)
+        self.envoye, self.http = envoye, http
+
+
+def initier_payout_batch(*, reference, beneficiaries, label='', callback_url='', idempotency_key=''):
+    """Crée un lot de versements Mobile Money (décaissement).
+
+    `beneficiaries` : liste de dicts {phone, amount, name, operator, reference?}.
     Retour : (data, error) — data est le JSON brut de la réponse si succès.
 
-    ⚠️ Un appel réussi crée le batch mais ne garantit PAS un versement
-    instantané : la doc CamerPay mentionne un « workflow d'approbation admin »
-    côté plateforme. Ne jamais marquer un retrait « payé » sur la seule base
-    d'un HTTP 2xx ici — voir payout.py::CamerPayPayoutProvider._map_response.
+    ⚠️ Un lot créé n'est PAS un versement effectué : CamerPay le fait
+    approuver par un administrateur (statut pending_approval) avant de
+    l'exécuter. Seul le statut relu (statut_payout_batch) fait foi.
     """
+    try:
+        return creer_lot_versement(reference=reference, beneficiaries=beneficiaries, label=label,
+                                   callback_url=callback_url, idempotency_key=idempotency_key), None
+    except ErreurPayout as exc:
+        return None, str(exc)
+
+
+def creer_lot_versement(*, reference, beneficiaries, label='', callback_url='', idempotency_key=''):
+    """Comme initier_payout_batch mais lève ErreurPayout (avec `envoye`)."""
+    if not settings.CAMERPAY_TOKEN:
+        raise ErreurPayout("CamerPay non configuré (CAMERPAY_TOKEN manquant).")
+    reference = str(reference)
+    lignes = []
+    for b in beneficiaries:
+        ref_ligne = str(b.get('reference') or reference)[:80]
+        ligne = {
+            'phone': _format_phone(b['phone']),
+            'amount': int(b['amount']),
+            'name': b.get('name', ''),
+            'method': b.get('operator', ''),
+            'operator': b.get('operator', ''),  # ancien nom du champ, gardé par prudence
+            'reference': ref_ligne,
+            'external_id': ref_ligne,
+        }
+        lignes.append({k: v for k, v in ligne.items() if v not in ('', None)})
+    payload = {
+        'reference': reference,
+        'external_reference': reference,
+        'label': (label or reference)[:120],
+        'description': (label or reference)[:120],
+        'beneficiaries': lignes,
+    }
+    if callback_url:
+        payload['callback_url'] = callback_url
+    headers = _headers()
+    if idempotency_key:
+        headers['Idempotency-Key'] = str(idempotency_key)[:100]
+    try:
+        resp = http_requests.post(f'{_base_url()}/payouts/batch', json=payload, headers=headers, timeout=20)
+    except Exception as exc:
+        from core.paiements.base import demande_peut_etre_partie
+        raise ErreurPayout(f'Impossible de contacter CamerPay (payout) : {exc}',
+                           envoye=demande_peut_etre_partie(exc))
+    if resp.status_code >= 500:
+        # 5xx : le lot a pu être créé avant l'erreur — jamais renvoyé ailleurs
+        raise ErreurPayout(_extract_error_message(resp), envoye=True, http=resp.status_code)
+    if not resp.ok:
+        raise ErreurPayout(_extract_error_message(resp), http=resp.status_code)
+    try:
+        data = resp.json()
+    except ValueError:
+        raise ErreurPayout('Réponse CamerPay illisible (payout).', envoye=True, http=resp.status_code)
+    if isinstance(data, dict) and data.get('success') is False:
+        raise ErreurPayout(_extract_error_message(resp), http=resp.status_code)
+    return data if isinstance(data, dict) else {}
+
+
+def uuid_du_lot(data):
+    """UUID du lot quelle que soit la forme de réponse (batch_uuid / batch.uuid)."""
+    if not isinstance(data, dict):
+        return ''
+    lot = data.get('batch') if isinstance(data.get('batch'), dict) else {}
+    return str(data.get('batch_uuid') or lot.get('uuid') or data.get('uuid') or data.get('batch_id') or '')
+
+
+def statut_payout_batch(batch_uuid):
+    """(data, error) — état d'un lot (GET /api/payouts/batch/{uuid})."""
     if not settings.CAMERPAY_TOKEN:
         return None, "CamerPay non configuré (CAMERPAY_TOKEN manquant)."
-
-    payload = {
-        'reference': str(reference),
-        'beneficiaries': [
-            {
-                'phone': _format_phone(b['phone']),
-                'amount': int(b['amount']),
-                'name': b.get('name', ''),
-                'operator': b['operator'],
-            }
-            for b in beneficiaries
-        ],
-    }
     try:
-        resp = http_requests.post(
-            f'{_base_url()}/payouts/batch', json=payload, headers=_headers(), timeout=20,
-        )
+        resp = http_requests.get(f'{_base_url()}/payouts/batch/{batch_uuid}', headers=_headers(), timeout=15)
     except Exception as exc:
-        return None, f'Impossible de contacter CamerPay (payout) : {exc}'
-
+        return None, f'Impossible de lire le lot CamerPay : {exc}'
     if not resp.ok:
         return None, _extract_error_message(resp)
-    return resp.json(), None
+    try:
+        data = resp.json()
+    except ValueError:
+        return None, 'Réponse CamerPay illisible (payout).'
+    return (data if isinstance(data, dict) else {}), None
+
+
+def etat_ligne_versement(data, reference=''):
+    """('verse' | 'echoue' | 'en_cours', motif) pour NOTRE ligne du lot.
+
+    Un lot ne contient qu'une ligne chez nous ; on la retrouve tout de même
+    par sa référence quand CamerPay la renvoie."""
+    lot = data.get('batch') if isinstance(data.get('batch'), dict) else data
+    statut_lot = str(lot.get('status') or '').lower()
+    lignes = [l for l in (data.get('payouts') or lot.get('payouts') or []) if isinstance(l, dict)]
+    if reference:
+        propres = [l for l in lignes if str(l.get('reference') or l.get('external_id') or '') == reference]
+        lignes = propres or lignes
+    ligne = lignes[0] if len(lignes) == 1 else None
+    if ligne is not None:
+        statut = str(ligne.get('status') or '').lower()
+        motif = str(ligne.get('failure_reason') or ligne.get('reason') or statut)
+        if statut in LIGNE_VERSEE:
+            return 'verse', ''
+        if statut in LIGNE_ECHOUEE:
+            return 'echoue', motif
+    if statut_lot in LOT_ECHOUE:
+        return 'echoue', f'lot {statut_lot}'
+    if ligne is None and statut_lot == 'completed':
+        # Lot terminé sans détail par ligne : les compteurs tranchent
+        if int(lot.get('failed_count') or 0) == 0 and int(lot.get('completed_count') or 0) > 0:
+            return 'verse', ''
+        if int(lot.get('completed_count') or 0) == 0 and int(lot.get('failed_count') or 0) > 0:
+            return 'echoue', 'lot terminé en échec'
+    return 'en_cours', statut_lot

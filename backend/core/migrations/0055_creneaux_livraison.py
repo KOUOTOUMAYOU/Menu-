@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('core', '0053_devise_restaurant_commande'),
+        ('core', '0054_routes_retrait_cameroun'),
     ]
 
     operations = [

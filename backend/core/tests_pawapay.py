@@ -253,6 +253,7 @@ class VersementPawaPayTests(AvecFaussePawaPay):
     def setUp(self):
         super().setUp()
         Agregateur.objects.filter(code='pawapay').update(actif=True)
+        RoutePaiement.objects.filter(sens='retrait').delete()  # routes de la migration 0054
         RoutePaiement.objects.create(sens='retrait', pays_code='CM', operateur=Operateur.objects.get(code='orange_money'),
                                      agregateur=Agregateur.objects.get(code='pawapay'), priorite=1)
         routeur.invalider_cache()

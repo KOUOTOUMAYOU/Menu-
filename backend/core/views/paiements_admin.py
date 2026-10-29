@@ -119,6 +119,7 @@ def paiements_index(request):
         'alertes_non_lues': AlerteAdmin.objects.filter(lue=False, categorie='paiement').count(),
         'sens': sens,
         'nb_routes_par_sens': dict(RoutePaiement.objects.values_list('sens').annotate(n=Count('id'))),
+        'routes_desalignees': routeur.routes_desalignees() if sens == 'retrait' else [],
         'active_page': 'paiements',
     })
 

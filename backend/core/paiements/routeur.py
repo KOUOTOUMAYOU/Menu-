@@ -158,6 +158,25 @@ def candidats(pays_code, ville, operateur, cfg=None, sens='encaissement'):
     return [c for c in codes if not disjoncteur.est_ouvert(c)] + [c for c in codes if disjoncteur.est_ouvert(c)]
 
 
+def routes_desalignees(cfg=None):
+    """Pays / villes / opérateurs où l'agrégateur principal des RETRAITS n'est
+    pas celui des ENCAISSEMENTS. L'argent encaissé reste chez l'agrégateur
+    qui l'a reçu : verser depuis un autre suppose de l'y avoir rechargé.
+
+    [{'pays', 'ville', 'operateur', 'encaissement', 'retrait'}] (noms lisibles)"""
+    cfg = cfg or config()
+    lieux = {(r[0], r[1], r[2]) for r in cfg['routes']}
+    ecarts = []
+    for pays_code, ville, operateur in sorted(lieux):
+        encaisse = candidats(pays_code, ville, operateur, cfg)
+        verse = candidats(pays_code, ville, operateur, cfg, sens='retrait')
+        if encaisse and verse and encaisse[0] != verse[0]:
+            op = cfg['operateurs'].get(operateur) or {}
+            ecarts.append({'pays': pays_code, 'ville': ville, 'operateur': op.get('nom') or operateur,
+                           'encaissement': ADAPTATEURS[encaisse[0]].nom, 'retrait': ADAPTATEURS[verse[0]].nom})
+    return ecarts
+
+
 def operateurs_disponibles(pays_code, ville=''):
     """Opérateurs proposés au client (ceux qui ont au moins un agrégateur utilisable)."""
     cfg = config()

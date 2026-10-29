@@ -313,8 +313,9 @@ class ClientApiTests(TestCase):
         self.assertTrue(r.payout_reference)
 
     def test_retrait_decaissement_camerpay_mocke(self):
-        from core.models import RetraitFonds
+        from core.models import RetraitFonds, RoutePaiement
         from core.payout import executer_retrait
+        RoutePaiement.objects.filter(sens='retrait').delete()  # ancien chemin : sans route de retrait
         r = RetraitFonds.objects.create(
             restaurant=self.resto, montant=5000, mode_paiement='orange_money', numero_compte='699111111',
         )

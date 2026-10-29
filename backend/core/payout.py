@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from django.conf import settings
 from django.utils import timezone
 
-from .camerpay import initier_payout_batch
+from .camerpay import initier_payout_batch, uuid_du_lot
 
 # Correspondance mode de paiement interne → opérateur attendu par CamerPay
 # (mêmes valeurs que payment_method sur /payment/initiate).
@@ -73,7 +73,7 @@ class CamerPayPayoutProvider(PayoutProvider):
         # au-delà de cette mention). On reste donc prudent : 'en_attente' plutôt
         # que 'paye', même en cas de succès HTTP. À affiner dès confirmation du
         # format exact des statuts de batch (dashboard CamerPay / webhook payout).
-        ref = data.get('batch_id') or data.get('reference') or reference
+        ref = uuid_du_lot(data) or reference
         return PayoutResult(True, 'en_attente', str(ref), 'Versement soumis à CamerPay — en attente de traitement.', data)
 
 

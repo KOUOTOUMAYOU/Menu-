@@ -149,6 +149,7 @@ class PawaPayRemboursementTests(BaseRemboursement):
 class VersementRemboursementTests(BaseRemboursement):
     def setUp(self):
         super().setUp()
+        RoutePaiement.objects.filter(sens='retrait').delete()  # routes de la migration 0054
         RoutePaiement.objects.create(sens='retrait', pays_code='CM', operateur=Operateur.objects.get(code='orange_money'),
                                      agregateur=Agregateur.objects.get(code='campay'), priorite=1)
         routeur.invalider_cache()
@@ -177,6 +178,7 @@ class VersementRemboursementTests(BaseRemboursement):
 
 class ManuelEtPlafondsTests(BaseRemboursement):
     def test_sans_agregateur_a_verser_a_la_main(self):
+        RoutePaiement.objects.filter(sens='retrait').delete()
         self.paiement('campay')  # aucune route de retrait
         r = service.executer(self.creer())
         self.assertEqual((r.mode, r.statut), ('manuel', 'a_traiter'))

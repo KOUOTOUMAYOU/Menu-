@@ -149,6 +149,9 @@
   <a href="?sens=retrait#routes" class="{% if sens == 'retrait' %}actif{% endif %}">🏦 Retraits <small>(restaurants & livreurs)</small>{% if nb_routes_par_sens.retrait %} <span class="n">{{ nb_routes_par_sens.retrait }}</span>{% endif %}</a>
 </nav>
 {% if sens == 'retrait' %}<div class="py-aide" style="margin:-4px 0 14px;">Un versement part du <b>solde détenu chez l'agrégateur</b> : choisissez celui qui a de l'argent. Bascule vers le secours <b>uniquement</b> si l'échec est certain (refus, solde insuffisant, connexion impossible) — jamais en cas de doute, pour ne pas verser deux fois. Sans route de retrait, les versements restent à faire à la main.</div>{% endif %}
+{% if routes_desalignees %}<div class="py-aide" style="margin:-4px 0 14px;border-left:3px solid #F5A623;">⚠️ <b>Agrégateur de retrait différent de celui qui encaisse</b> — l'argent des clients reste chez l'agrégateur qui l'a reçu : pensez à recharger celui qui verse, ou mettez le même en priorité 1 des deux côtés.
+  <ul style="margin:6px 0 0 18px;">{% for e in routes_desalignees %}<li>{{ e.pays }}{% if e.ville %} · {{ e.ville }}{% endif %} · {{ e.operateur }} : encaisse via <b>{{ e.encaissement }}</b>, verse via <b>{{ e.retrait }}</b></li>{% endfor %}</ul>
+</div>{% endif %}
 {% for p in pays_blocs %}
 <div class="glass-card pays-bloc">
   <div class="pays-tete">

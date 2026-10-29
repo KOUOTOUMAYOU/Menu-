@@ -2,15 +2,19 @@
 (inchangé) dans le contrat commun. Flux « redirection » : pay_url affichée
 dans le WebView ; résultat par webhook signé HMAC."""
 import json
+import logging
+from datetime import timedelta
 
 from django.conf import settings
 
 from core import camerpay as api  # appels via le module : les tests peuvent le simuler
 from ..base import (
-    ECHEC, EN_COURS, INCERTAIN,
-    Adaptateur, DemandePaiement, DemandeVersement, EvenementPaiement, FLUX_REDIRECTION, ResultatLancement,
-    ResultatVersement, WebhookInvalide,
+    ECHEC, EN_COURS, INCERTAIN, VERSE,
+    Adaptateur, DemandePaiement, DemandeVersement, EvenementPaiement, FLUX_REDIRECTION, NotificationVersement,
+    ResultatLancement, ResultatVersement, WebhookInvalide,
 )
+
+logger = logging.getLogger(__name__)
 
 # Opérateur interne → payment_method CamerPay
 METHODE = {'mtn_momo': 'mtn_momo', 'orange_money': 'orange_money'}
@@ -59,6 +63,10 @@ class CamerPay(Adaptateur):
                     return str(valeur)
             return ''
 
+        lot = champ('batch_uuid')
+        if lot and not champ('invoice_id'):
+            self._notification_versement(lot)
+
         uuid = champ('uuid', 'transaction_uuid')
         reference = champ('invoice_id')
         statut = champ('status')
@@ -85,8 +93,12 @@ class CamerPay(Adaptateur):
         return EvenementPaiement(reference=reference, provider_reference=provider_reference,
                                  statut=api.STATUT_PAR_CAMERPAY.get(statut), brut={'status': statut})
 
-    # ─── Versements (POST /payouts/batch, historique) ───
-    versements_verifiables = False  # aucun statut de batch exposé : confirmation manuelle
+    # ─── Versements (POST /api/payouts/batch) ───
+    # Chaque versement = un lot d'UNE ligne. CamerPay fait approuver le lot par
+    # un administrateur avant de l'exécuter (SLA « < 4 h ouvrées ») : un lot
+    # accepté reste EN_COURS jusqu'à ce que son statut relu tranche.
+    versements_verifiables = True
+    delai_versement_normal = timedelta(hours=6)  # approbation manuelle chez CamerPay
 
     @property
     def retraits(self):
@@ -94,14 +106,70 @@ class CamerPay(Adaptateur):
         return bool(getattr(settings, 'CAMERPAY_PAYOUT_ENABLED', False))
 
     def verser(self, demande: DemandeVersement) -> ResultatVersement:
-        donnees, erreur = api.initier_payout_batch(
-            reference=demande.reference_externe,
-            beneficiaries=[{'phone': demande.telephone, 'amount': int(demande.montant),
-                            'name': demande.motif, 'operator': METHODE.get(demande.operateur, '')}],
-        )
-        if erreur:
-            # « Impossible de contacter » = exception réseau : peut-être parti
-            return ResultatVersement(INCERTAIN if erreur.startswith('Impossible de contacter') else ECHEC, erreur=erreur)
-        # Batch accepté ≠ argent versé (approbation côté CamerPay) : confirmation manuelle
-        ref = (donnees or {}).get('batch_id') or (donnees or {}).get('reference') or demande.reference_externe
-        return ResultatVersement(EN_COURS, provider_reference=str(ref), brut=donnees or {})
+        if demande.pays_code != 'CM' or demande.devise != 'XAF':
+            return ResultatVersement(ECHEC, erreur='CamerPay ne verse qu’au Cameroun (XAF).')
+        methode = METHODE.get(demande.operateur, '')
+        if not methode:
+            return ResultatVersement(ECHEC, erreur='CamerPay ne verse que vers MTN MoMo et Orange Money.')
+        chiffres = api._format_phone(demande.telephone)[1:]
+        if not (len(chiffres) == 12 and chiffres.startswith('237')):  # +237 suivi de 9 chiffres
+            return ResultatVersement(ECHEC, erreur='Numéro Mobile Money du bénéficiaire invalide.', basculer=False)
+        try:
+            donnees = api.creer_lot_versement(
+                reference=demande.reference_externe,
+                label=demande.motif or demande.reference,
+                callback_url=demande.url_notification,
+                idempotency_key=demande.reference_externe,
+                beneficiaries=[{'phone': demande.telephone, 'amount': int(demande.montant),
+                                'name': demande.beneficiaire or demande.motif, 'operator': methode,
+                                'reference': demande.reference_externe}],
+            )
+        except api.ErreurPayout as exc:
+            if exc.envoye:
+                return ResultatVersement(INCERTAIN, erreur=str(exc))
+            return ResultatVersement(ECHEC, erreur=self._erreur_lisible(exc), basculer=self._basculer(exc))
+        lot = api.uuid_du_lot(donnees)
+        if not lot:
+            # Accepté mais sans identifiant : impossible à suivre, jamais renvoyé ailleurs
+            return ResultatVersement(INCERTAIN, erreur='CamerPay : lot accepté sans identifiant.', brut=donnees)
+        return ResultatVersement(EN_COURS, provider_reference=lot, brut=donnees)
+
+    @staticmethod
+    def _erreur_lisible(exc):
+        texte = str(exc)
+        if any(signe in texte.lower() for signe in api.SIGNES_SOLDE_INSUFFISANT):
+            return f'CamerPay : solde insuffisant pour ce versement ({texte}).'[:300]
+        return f'CamerPay : {texte}'[:300]
+
+    @staticmethod
+    def _basculer(exc):
+        """Un autre agrégateur pourrait-il réussir ? Non seulement si le numéro est faux."""
+        texte = str(exc).lower()
+        if any(signe in texte for signe in api.SIGNES_SOLDE_INSUFFISANT):
+            return True
+        return not (exc.http == 422 and any(signe in texte for signe in api.SIGNES_NUMERO_FAUX))
+
+    def verifier_versement(self, tentative, demande=None):
+        if not tentative.provider_reference:
+            return None  # réponse perdue : aucun moyen de retrouver le lot, l'admin vérifie
+        donnees, erreur = api.statut_payout_batch(tentative.provider_reference)
+        if erreur or donnees is None:
+            return None
+        etat, motif = api.etat_ligne_versement(donnees, tentative.reference_externe)
+        if etat == 'verse':
+            return ResultatVersement(VERSE, provider_reference=tentative.provider_reference)
+        if etat == 'echoue':
+            return ResultatVersement(ECHEC, provider_reference=tentative.provider_reference,
+                                     erreur=f'CamerPay : versement refusé ({motif}).'[:300])
+        return ResultatVersement(EN_COURS, provider_reference=tentative.provider_reference)
+
+    def _notification_versement(self, lot):
+        """Webhook d'un lot de versement : son contenu ne fait pas foi (signature
+        non documentée pour les lots), le statut est relu chez CamerPay."""
+        from core.models import TentativePaiement
+        tentative = TentativePaiement.objects.filter(agregateur=self.code, sens='retrait',
+                                                     provider_reference=lot).first()
+        if not tentative:
+            logger.warning('CamerPay : webhook pour un lot de versement inconnu %s.', lot)
+            raise WebhookInvalide('OK', 200)  # 200 : inutile que CamerPay le renvoie
+        raise NotificationVersement(tentative)

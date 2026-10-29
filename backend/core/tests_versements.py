@@ -36,6 +36,10 @@ class Reponse:
     def json(self):
         return self.donnees
 
+    @property
+    def ok(self):
+        return self.status_code < 400
+
 
 class FausseAPI:
     """Campay + CinetPay simulés (un seul point d'entrée : requests.request)."""
@@ -84,6 +88,8 @@ class BaseVersement(TestCase):
         p = patch.object(requests, 'request', self.api)
         p.start()
         self.addCleanup(p.stop)
+        # Routes de retrait posées par chaque test (pas celles de la migration 0054)
+        RoutePaiement.objects.filter(sens='retrait').delete()
         Agregateur.objects.filter(code__in=['campay', 'cinetpay']).update(actif=True)
         mtn = Operateur.objects.get(code='mtn_momo')
         for code, prio in (('campay', 1), ('cinetpay', 2)):
@@ -348,26 +354,22 @@ class VersementsAuditTests(BaseVersement):
         TentativePaiement.objects.filter(pk=t.pk).update(created_at=timezone.now() - timedelta(minutes=minutes))
         return t
 
-    def test_versement_camerpay_verifie_sans_erreur_ni_appel(self):
-        t = self.tentative_camerpay()
-        with self.assertNoLogs('core.paiements.versements', level='ERROR'):
-            self.assertIsNone(verifier_tentative_versement(t))
-
-    def test_versement_camerpay_alerte_a_confirmer_puis_cloture_par_l_admin(self):
+    def test_versement_camerpay_ancien_sans_suivi_alerte_seulement_apres_son_delai(self):
+        """CamerPay fait approuver chaque lot à la main : pas d'alerte « bloqué » à 1 h."""
         from io import StringIO
         from django.core.management import call_command
-        t = self.tentative_camerpay()
-        call_command('verifier_paiements', stdout=StringIO())
+        t = self.tentative_camerpay(minutes=60)
+        with patch.object(requests, 'get', return_value=Reponse({'batch': {'uuid': 'batch-1', 'status': 'pending'},
+                                                                 'payouts': [{'status': 'pending'}]})), \
+                self.settings(CAMERPAY_TOKEN='t'):
+            call_command('verifier_paiements', stdout=StringIO())
+            titres = list(AlerteAdmin.objects.values_list('titre', flat=True))
+            self.assertFalse(any('sans résultat' in x for x in titres), titres)
+            TentativePaiement.objects.filter(pk=t.pk).update(derniere_verification=None)
+            self.tentative_camerpay(minutes=7 * 60)
+            call_command('verifier_paiements', stdout=StringIO())
         titres = list(AlerteAdmin.objects.values_list('titre', flat=True))
-        self.assertTrue(any('à confirmer à la main' in x for x in titres), titres)
-        self.assertFalse(any('sans résultat' in x for x in titres), titres)
-
-        admin = User.objects.create_user(username='adm@v.cm', password='x', role='admin')
-        web = Client()
-        web.force_login(admin)
-        web.post('/admin-panel/finances/retraits/', {'retrait_id': self.retrait.pk, 'action': 'payer'})
-        t.refresh_from_db()
-        self.assertEqual(t.statut, 'complete')
+        self.assertTrue(any('sans résultat' in x for x in titres), titres)
 
     def test_virement_bancaire_jamais_envoye_a_un_agregateur(self):
         self.retrait.mode_paiement, self.retrait.numero_compte = 'carte', 'CM21 10005 00001 0123456789'
@@ -461,3 +463,185 @@ class MultiAgregateurRetraitTests(BaseVersement):
             [cm] = tresorerie()
         self.assertEqual((cm['pays'], cm['a_verser'], cm['disponible'], cm['insuffisant']), ('CM', 20000, 15000, True))
         self.assertEqual({s['agregateur']: s['erreur'] for s in cm['soldes']}, {'Campay': '', 'CinetPay': 'injoignable'})
+
+
+@override_settings(CAMERPAY_TOKEN='jeton-cp', CAMERPAY_CALLBACK_SECRET='secret-cp', CAMERPAY_PAYOUT_ENABLED=True)
+class VersementCamerPayTests(BaseVersement):
+    """Retraits par CamerPay (POST /api/payouts/batch, lot d'une ligne, approbation
+    manuelle chez CamerPay, statut relu par GET /api/payouts/batch/{uuid})."""
+
+    def setUp(self):
+        super().setUp()
+        Agregateur.objects.filter(code='camerpay').update(actif=True)
+        RoutePaiement.objects.filter(sens='retrait', agregateur__code='campay').update(priorite=2)
+        RoutePaiement.objects.filter(sens='retrait', agregateur__code='cinetpay').update(priorite=3)
+        RoutePaiement.objects.create(sens='retrait', pays_code='CM', operateur=Operateur.objects.get(code='mtn_momo'),
+                                     agregateur=Agregateur.objects.get(code='camerpay'), priorite=1)
+        routeur.invalider_cache()
+        self.posts, self.lot = [], {'success': True, 'batch': {'uuid': 'lot-1', 'status': 'pending'}}
+        self.statut_lot = {'batch': {'uuid': 'lot-1', 'status': 'pending'}, 'payouts': [{'status': 'pending'}]}
+        self.reponse_post = None
+
+        def post(url, json=None, headers=None, timeout=None):
+            self.posts.append((url, json, headers))
+            if isinstance(self.reponse_post, Exception):
+                raise self.reponse_post
+            return self.reponse_post or Reponse(self.lot, 201)
+
+        for nom, faux in (('post', post), ('get', lambda url, headers=None, timeout=None: Reponse(self.statut_lot))):
+            p = patch.object(requests, nom, faux)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_lot_cree_puis_verse_apres_approbation(self):
+        res = executer_retrait(self.retrait)
+        self.retrait.refresh_from_db()
+        self.assertEqual((res.status, self.retrait.statut, self.retrait.agregateur), ('en_attente', 'approuve', 'camerpay'))
+        [(url, corps, entetes)] = self.posts
+        [t] = self.tentatives()
+        self.assertTrue(url.endswith('/payouts/batch'))
+        [ligne] = corps['beneficiaries']
+        self.assertEqual((ligne['phone'], ligne['amount'], ligne['method']), ('+237690112233', 20000, 'mtn_momo'))
+        self.assertEqual((ligne['reference'], corps['external_reference']), (t.reference_externe, t.reference_externe))
+        self.assertTrue(corps['callback_url'].endswith('/api/paiements/camerpay/notify/'))
+        self.assertEqual(entetes['Idempotency-Key'], t.reference_externe)
+        self.assertEqual(t.provider_reference, 'lot-1')
+        self.assertEqual(self.api.appels_vers('/withdraw/'), [])  # Campay jamais sollicité
+
+        # Approuvé chez CamerPay mais pas encore exécuté : rien ne change
+        self.statut_lot = {'batch': {'uuid': 'lot-1', 'status': 'processing'}, 'payouts': [{'status': 'approved'}]}
+        self.assertIsNone(verifier_tentative_versement(t))
+        self.statut_lot = {'batch': {'uuid': 'lot-1', 'status': 'completed'},
+                           'payouts': [{'status': 'executed', 'reference': t.reference_externe}]}
+        self.assertEqual(verifier_tentative_versement(t), 'paye')
+        self.retrait.refresh_from_db()
+        self.assertEqual(self.retrait.statut, 'paye')
+
+    def test_reponse_forme_mass_payout_batch_uuid(self):
+        self.lot = {'success': True, 'batch_uuid': 'lot-9', 'status': 'pending_approval'}
+        executer_retrait(self.retrait)
+        self.assertEqual(self.tentatives()[0].provider_reference, 'lot-9')
+
+    def test_webhook_de_lot_relit_le_statut(self):
+        executer_retrait(self.retrait)
+        self.statut_lot = {'batch_uuid': 'lot-1', 'status': 'completed', 'payouts': [{'status': 'completed'}]}
+        r = Client().post('/api/paiements/camerpay/notify/', {
+            'batch_uuid': 'lot-1', 'event': 'payout.completed', 'status': 'completed', 'signature': 'quelconque'})
+        self.assertEqual(r.status_code, 200)
+        self.retrait.refresh_from_db()
+        self.assertEqual(self.retrait.statut, 'paye')
+
+    def test_webhook_de_lot_ne_croit_pas_son_contenu(self):
+        executer_retrait(self.retrait)  # le lot est encore en attente d'approbation
+        Client().post('/api/paiements/camerpay/notify/', {'batch_uuid': 'lot-1', 'status': 'completed'})
+        self.retrait.refresh_from_db()
+        self.assertEqual(self.retrait.statut, 'approuve')
+
+    def test_webhook_de_lot_inconnu_ignore(self):
+        r = Client().post('/api/paiements/camerpay/notify/', {'batch_uuid': 'inconnu', 'status': 'completed'})
+        self.assertEqual(r.status_code, 200)
+        self.retrait.refresh_from_db()
+        self.assertEqual(self.retrait.statut, 'en_attente')
+
+    def test_ligne_rejetee_rend_le_retrait_relancable(self):
+        executer_retrait(self.retrait)
+        [t] = self.tentatives()
+        self.statut_lot = {'batch': {'uuid': 'lot-1', 'status': 'completed'},
+                           'payouts': [{'status': 'rejected', 'failure_reason': 'Numéro inactif'}]}
+        self.assertEqual(verifier_tentative_versement(t), 'echec')
+        self.retrait.refresh_from_db()
+        self.assertEqual(self.retrait.statut, 'en_attente')
+        self.assertIn('Numéro inactif', self.retrait.payout_message)
+
+    def test_solde_insuffisant_bascule_vers_campay(self):
+        self.reponse_post = Reponse({'message': 'Solde insuffisant pour ce lot.'}, 422)
+        res = executer_retrait(self.retrait)
+        self.assertEqual(res.status, 'en_attente')
+        self.retrait.refresh_from_db()
+        self.assertEqual(self.retrait.agregateur, 'campay')
+        camerpay, campay = self.tentatives()
+        self.assertEqual((camerpay.statut, campay.statut, campay.bascule), ('echec_lancement', 'en_attente', True))
+        self.assertIn('solde insuffisant', camerpay.erreur)
+        self.assertTrue(AlerteAdmin.objects.filter(titre__contains='basculé').exists())
+
+    def test_numero_refuse_pas_de_bascule(self):
+        self.reponse_post = Reponse({'message': 'The beneficiaries.0.phone format is invalid.'}, 422)
+        res = executer_retrait(self.retrait)
+        self.assertEqual(res.status, 'echec')
+        self.assertEqual(len(self.tentatives()), 1)
+        self.assertEqual(self.api.appels_vers('/withdraw/'), [])
+
+    def test_erreur_5xx_doute_jamais_renvoye_ailleurs(self):
+        self.reponse_post = Reponse({'message': 'Erreur interne'}, 500)
+        res = executer_retrait(self.retrait)
+        self.assertEqual(res.status, 'en_attente')
+        [t] = self.tentatives()
+        self.assertEqual((t.agregateur, t.statut), ('camerpay', 'en_attente'))
+        self.assertEqual(self.api.appels_vers('/withdraw/'), [])
+        self.assertTrue(AlerteAdmin.objects.filter(titre__contains='incertain').exists())
+
+    def test_delai_de_lecture_doute_mais_connexion_refusee_bascule(self):
+        self.reponse_post = requests.ReadTimeout('lent')
+        executer_retrait(self.retrait)
+        self.assertEqual([t.agregateur for t in self.tentatives()], ['camerpay'])
+        RetraitFonds.objects.filter(pk=self.retrait.pk).update(statut='en_attente')
+        TentativePaiement.objects.all().delete()
+        self.reponse_post = requests.ConnectionError('NewConnectionError: Connection refused')
+        executer_retrait(self.retrait)
+        self.assertEqual([t.agregateur for t in self.tentatives()], ['camerpay', 'campay'])
+
+    def test_desactive_tant_que_le_drapeau_est_faux(self):
+        with self.settings(CAMERPAY_PAYOUT_ENABLED=False):
+            routeur.invalider_cache()
+            executer_retrait(self.retrait)
+        self.assertEqual(self.posts, [])
+        self.assertEqual(self.tentatives()[0].agregateur, 'campay')
+
+
+class SoldesEtTresorerieTests(BaseVersement):
+    """Agrégateur sans fonds essayé en dernier, alertes de trésorerie, routes désalignées."""
+
+    def test_agregateur_sans_fonds_essaye_en_dernier(self):
+        from core.paiements.adaptateurs.campay import Campay
+        from core.paiements.adaptateurs.cinetpay import CinetPay
+        with patch.object(Campay, 'soldes', return_value=[{'pays': 'CM', 'montant': 60, 'devise': 'XAF'}]), \
+                patch.object(CinetPay, 'soldes', return_value=[{'pays': 'CM', 'montant': 500000, 'devise': 'XAF'}]):
+            executer_retrait(self.retrait)
+        self.assertEqual([t.agregateur for t in self.tentatives()], ['cinetpay'])
+        self.assertEqual(self.api.appels_vers('/withdraw/'), [])
+        self.assertTrue(AlerteAdmin.objects.filter(titre__contains='Solde Campay insuffisant').exists())
+
+    def test_solde_inconnu_garde_l_ordre_de_l_admin(self):
+        executer_retrait(self.retrait)  # /balance/ introuvable dans la fausse API
+        self.assertEqual([t.agregateur for t in self.tentatives()], ['campay'])
+
+    def test_tous_sans_fonds_tentes_quand_meme(self):
+        from core.paiements.adaptateurs.campay import Campay
+        from core.paiements.adaptateurs.cinetpay import CinetPay
+        bas = [{'pays': 'CM', 'montant': 10, 'devise': 'XAF'}]
+        with patch.object(Campay, 'soldes', return_value=bas), patch.object(CinetPay, 'soldes', return_value=bas):
+            executer_retrait(self.retrait)
+        self.assertEqual([t.agregateur for t in self.tentatives()], ['campay'])  # cache possiblement périmé
+
+    def test_commande_alerte_tresorerie_insuffisante_et_seuil(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from core.paiements.adaptateurs.campay import Campay
+        from core.paiements.adaptateurs.cinetpay import CinetPay
+        with patch.object(Campay, 'soldes', return_value=[{'pays': 'CM', 'montant': 5000, 'devise': 'XAF'}]), \
+                patch.object(CinetPay, 'soldes', return_value=[]), self.settings(SEUIL_ALERTE_SOLDE_RETRAIT=10000):
+            call_command('verifier_paiements', stdout=StringIO())
+        titres = list(AlerteAdmin.objects.values_list('titre', flat=True))
+        self.assertTrue(any('Trésorerie de retrait insuffisante (CM)' in x for x in titres), titres)
+        self.assertTrue(any('Solde Campay sous le seuil' in x for x in titres), titres)
+
+    def test_routes_desalignees_signalees(self):
+        mtn = Operateur.objects.get(code='mtn_momo')
+        RoutePaiement.objects.create(sens='encaissement', pays_code='CM', operateur=mtn,
+                                     agregateur=Agregateur.objects.get(code='cinetpay'), priorite=1)
+        routeur.invalider_cache()
+        self.assertEqual(routeur.routes_desalignees(), [{'pays': 'CM', 'ville': '', 'operateur': mtn.nom,
+                                                          'encaissement': 'CinetPay', 'retrait': 'Campay'}])
+        RoutePaiement.objects.filter(sens='retrait', agregateur__code='cinetpay').update(priorite=0)
+        routeur.invalider_cache()
+        self.assertEqual(routeur.routes_desalignees(), [])

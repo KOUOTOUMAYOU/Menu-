@@ -257,6 +257,9 @@ APP_BASE_URL = os.environ.get('APP_BASE_URL', 'https://menu.cambus.cm')
 # Versement vers un bénéficiaire (retrait restaurant), via POST /payouts/batch.
 # Tant que désactivé, les retraits sont traités manuellement (aucun versement auto).
 CAMERPAY_PAYOUT_ENABLED = _env_bool('CAMERPAY_PAYOUT_ENABLED', False)
+# Alerte admin quand le solde d'un agrégateur de retrait passe sous ce montant
+# (0 = seulement quand les soldes ne couvrent plus les retraits en attente).
+SEUIL_ALERTE_SOLDE_RETRAIT = int(os.environ.get('SEUIL_ALERTE_SOLDE_RETRAIT', '0') or 0)
 
 # ─── Autres agrégateurs de paiement (activés depuis l'admin → Paiements) ──
 # Les secrets restent ICI (variables d'environnement), jamais en base.

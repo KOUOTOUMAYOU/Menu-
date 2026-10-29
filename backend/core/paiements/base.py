@@ -1,5 +1,6 @@
 """Contrat commun des adaptateurs d'agrégateurs de paiement."""
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Optional
 
 # Statuts internes, communs à tous les agrégateurs (cf. Transaction.STATUT_CHOICES)
@@ -177,9 +178,12 @@ class Adaptateur:
     def verser(self, demande: 'DemandeVersement') -> 'ResultatVersement':
         raise NotImplementedError
 
-    # False : l'agrégateur n'expose pas le statut d'un versement (CamerPay,
-    # batch soumis à approbation) — l'admin le confirme à la main.
+    # False : l'agrégateur n'expose pas le statut d'un versement — l'admin le
+    # confirme à la main.
     versements_verifiables = True
+    # Au-delà, un versement sans résultat déclenche l'alerte « bloqué »
+    # (CamerPay : approbation manuelle de chaque lot, donc plus long).
+    delai_versement_normal = timedelta(minutes=45)
 
     def verifier_versement(self, tentative, demande=None) -> 'Optional[ResultatVersement]':
         """Statut réel d'un versement (VERSE / ECHEC / EN_COURS), None si inconnu.

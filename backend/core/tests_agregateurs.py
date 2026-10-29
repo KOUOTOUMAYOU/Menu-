@@ -259,7 +259,7 @@ class AdminPaiementsTests(TestCase):
     def test_bascule_de_crise(self):
         # PawaPay pas encore intégré : bascule refusée
         r = self.web.post('/admin-panel/paiements/bascule/', {'pays': 'CM', 'agregateur': 'pawapay', 'operateur': ''})
-        self.assertEqual(RoutePaiement.objects.filter(agregateur__code='pawapay').count(), 0)
+        self.assertEqual(RoutePaiement.objects.filter(sens='encaissement', agregateur__code='pawapay').count(), 0)
         # Vers un agrégateur utilisable : il passe en priorité 1, les autres en secours
         faux = FauxAgregateur('pawapay')
         with patch.dict('core.paiements.routeur.ADAPTATEURS', {'pawapay': faux}), \
