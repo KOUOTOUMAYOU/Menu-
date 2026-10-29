@@ -317,6 +317,7 @@ class CommandeSerializer(serializers.ModelSerializer):
     livraison_statut = serializers.SerializerMethodField()
     suivi = serializers.SerializerMethodField()
     code_retrait = serializers.SerializerMethodField()
+    livraison_prevue_le = serializers.SerializerMethodField()
 
     class Meta:
         model = Commande
@@ -331,6 +332,9 @@ class CommandeSerializer(serializers.ModelSerializer):
         # serializer (création dans checkout_groupe, paiement via webhook).
         # Sans ça, `paiement_confirme` / `montant_total` étaient modifiables.
         read_only_fields = fields
+
+    def get_livraison_prevue_le(self, obj):
+        return creneaux.iso_restaurant(obj)
 
     def get_code_retrait(self, obj):
         """Code de retrait d'une commande à emporter — visible du seul client
@@ -461,6 +465,7 @@ class MissionPoolSerializer(serializers.ModelSerializer):
     restaurant = serializers.SerializerMethodField()
     zone_livraison = serializers.SerializerMethodField()
     nb_articles = serializers.SerializerMethodField()
+    livraison_prevue_le = serializers.SerializerMethodField()
 
     class Meta:
         model = Commande
@@ -469,6 +474,9 @@ class MissionPoolSerializer(serializers.ModelSerializer):
             'frais_livraison', 'part_livreur', 'nb_articles', 'created_at', 'devise',
             'livraison_prevue_le',
         ]
+
+    def get_livraison_prevue_le(self, obj):
+        return creneaux.iso_restaurant(obj)
 
     def get_restaurant(self, obj):
         r = obj.restaurant

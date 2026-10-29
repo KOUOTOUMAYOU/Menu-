@@ -380,3 +380,12 @@ def pool_ouvert_a_partir_de(commande):
         return None
     ouverture = commande.livraison_prevue_le - timedelta(minutes=APPROCHE_POOL_MINUTES)
     return ouverture if ouverture > timezone.now() else None
+
+
+def iso_restaurant(commande):
+    """Heure programmée en ISO, à l'heure du restaurant (« …T12:30:00+00:00 »
+    pour Dakar) : l'app l'affiche telle quelle, sans dépendre du téléphone."""
+    if not commande.livraison_prevue_le:
+        return None
+    fuseau_resto = fuseau(commande.restaurant) if commande.restaurant else timezone.get_current_timezone()
+    return commande.livraison_prevue_le.astimezone(fuseau_resto).isoformat()

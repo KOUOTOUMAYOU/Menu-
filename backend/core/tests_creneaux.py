@@ -325,3 +325,12 @@ class FormulaireCreneauxTest(TestCase):
                                                      'creneau_jour': ['0'], 'creneau_debut': ['12:00'],
                                                      'creneau_fin': ['']})
         self.assertEqual(self.resto.creneaux.count(), 0)
+
+
+class IsoRestaurantTest(TestCase):
+    def test_heure_programmee_a_l_heure_du_restaurant(self):
+        patron = User.objects.create_user(username='dk', password='x', role='restaurant')
+        resto = RestaurantProfile.objects.create(user=patron, nom='Dakar', ville='Dakar', adresse='A', pays='Sénégal')
+        cmd = Commande.objects.create(restaurant=resto, livraison_prevue_le=heure_locale(0, 12, 30, decalage=0))
+        self.assertEqual(creneaux.iso_restaurant(cmd), '2026-10-26T12:30:00+00:00')
+        self.assertIsNone(creneaux.iso_restaurant(Commande.objects.create(restaurant=resto)))

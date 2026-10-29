@@ -65,11 +65,16 @@ class PartenaireCommandeSerializer(serializers.ModelSerializer):
     """Confirmation/statut d'une commande, côté partenaire : jamais
     `commission_eeuez` ni `montant_restaurant` (répartition interne)."""
     lignes = PartenaireLigneCommandeSerializer(many=True, read_only=True)
+    livraison_prevue_le = serializers.SerializerMethodField()
 
     class Meta:
         model = Commande
         fields = [
             'id', 'reference_externe', 'restaurant', 'statut', 'montant_total',
             'frais_livraison', 'emporter', 'code_retrait', 'adresse_livraison',
-            'notes', 'delai_estime', 'paiement_confirme', 'lignes', 'created_at',
+            'notes', 'delai_estime', 'livraison_prevue_le', 'paiement_confirme', 'lignes', 'created_at',
         ]
+
+    def get_livraison_prevue_le(self, obj):
+        from core.creneaux import iso_restaurant
+        return iso_restaurant(obj)
