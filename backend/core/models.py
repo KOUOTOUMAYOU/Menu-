@@ -370,6 +370,10 @@ class Commande(models.Model):
     longitude_livraison = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     notes = models.TextField(blank=True)
     delai_estime = models.PositiveIntegerField(null=True, blank=True)
+    # Commande programmée : heure de livraison (ou de retrait, si `emporter`)
+    # choisie par le client dans les créneaux du restaurant (core/creneaux.py).
+    # Nul = « dès que possible », le mode historique.
+    livraison_prevue_le = models.DateTimeField(null=True, blank=True)
     # Livraison libre : le restaurant a confié cette commande au pool de
     # livreurs INDÉPENDANTS (non attachés à un restaurant). Tant qu'aucune
     # Livraison n'existe, tout livreur indépendant peut la prendre.
@@ -852,3 +856,6 @@ from .models_paiement import (  # noqa: E402,F401
     AlerteAdmin, DestinataireAlerte,
     RemboursementClient,
 )
+
+# ─── Créneaux de livraison (restaurant / plat) ────────────────
+from .models_creneaux import CreneauLivraison  # noqa: E402,F401

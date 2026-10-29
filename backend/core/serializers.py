@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from django.db.models import Sum, Avg
+from . import creneaux
 from .models import (
     RestaurantProfile, Categorie, Plat, Commande, LigneCommande,
     Livraison, Avis, Favori, Abonnement, Conversation, Message, AdresseLivraison,
@@ -87,6 +88,7 @@ class RestaurantProfileSerializer(serializers.ModelSerializer):
     is_following = serializers.SerializerMethodField()
     plat_du_jour = serializers.SerializerMethodField()
     paliers_livraison = PalierLivraisonSerializer(many=True, read_only=True)
+    horaires = serializers.SerializerMethodField()
 
     class Meta:
         model = RestaurantProfile
@@ -96,7 +98,12 @@ class RestaurantProfileSerializer(serializers.ModelSerializer):
             'frais_livraison', 'paliers_livraison', 'prix_reservation', 'nombre_plats',
             'nombre_abonnes', 'is_following', 'plat_du_jour',
             'reservations_actives', 'plats_a_emporter_actifs', 'livraison_active', 'devise',
+            'horaires',
         ]
+
+    def get_horaires(self, obj):
+        # Créneaux de livraison (core/creneaux.py) ; préchargés par precharger_restaurants
+        return creneaux.resume(obj, creneaux.horaire_restaurant(obj))
 
     # Les valeurs « _… » sont posées par precharger_restaurants (anti N+1) ;
     # à défaut, calcul unitaire (détail d'un restaurant).
@@ -144,6 +151,8 @@ class PlatSerializer(serializers.ModelSerializer):
     prix_client = serializers.SerializerMethodField()
     est_favori = serializers.SerializerMethodField()
     moments = serializers.SerializerMethodField()
+    horaires = serializers.SerializerMethodField()
+    horaires_propres = serializers.SerializerMethodField()
     # Devise du restaurant : tous les prix du plat y sont exprimés (sans conversion)
     devise = serializers.CharField(source='restaurant.devise', read_only=True, default='XAF')
 
@@ -156,8 +165,18 @@ class PlatSerializer(serializers.ModelSerializer):
             'groupes_complements', 'elements_inclus', 'is_available', 'is_popular',
             'allergies', 'ingredients', 'composition', 'note', 'nombre_notes', 'ma_note',
             'nombre_commandes', 'nombre_likes', 'est_favori', 'moments', 'created_at', 'devise',
+            'horaires', 'horaires_propres',
         ]
         read_only_fields = ['restaurant']
+
+    def get_horaires(self, obj):
+        # Horaire EFFECTIF : celui du restaurant, restreint par celui du plat s'il en a un
+        if not obj.restaurant:
+            return None
+        return creneaux.resume(obj.restaurant, creneaux.horaire_plats(obj.restaurant, [obj]))
+
+    def get_horaires_propres(self, obj):
+        return bool(obj.pk and obj.creneaux.all())
 
     def get_moments(self, obj):
         # Moments de repas (bannières horaires) ; préchargés par precharger_plats
@@ -306,7 +325,7 @@ class CommandeSerializer(serializers.ModelSerializer):
             'statut', 'livraison_statut', 'montant_total', 'frais_livraison',
             'part_livreur', 'adresse_livraison', 'emporter', 'code_retrait',
             'notes', 'delai_estime', 'created_at', 'lignes', 'paiement_confirme',
-            'suivi', 'points_utilises', 'reduction_points', 'devise',
+            'suivi', 'points_utilises', 'reduction_points', 'devise', 'livraison_prevue_le',
         ]
         # Sortie uniquement : une commande n'est jamais écrite via ce
         # serializer (création dans checkout_groupe, paiement via webhook).
@@ -448,6 +467,7 @@ class MissionPoolSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'restaurant', 'zone_livraison', 'montant_total',
             'frais_livraison', 'part_livreur', 'nb_articles', 'created_at', 'devise',
+            'livraison_prevue_le',
         ]
 
     def get_restaurant(self, obj):

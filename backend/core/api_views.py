@@ -523,9 +523,10 @@ class ClientCommandeViewSet(viewsets.ModelViewSet):
                 adresse_livraison=data.get('adresse_livraison', ''),
                 latitude=_coord(data.get('latitude')), longitude=_coord(data.get('longitude')),
                 notes=data.get('notes', ''), mode_paiement=mode_paiement,
+                livraison_prevue_le=data.get('livraison_prevue_le'),
             )
         except RestaurantExclu as e:
-            return Response({'error': e.message}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'error': e.message, 'motif': e.motif}, status=status.HTTP_400_BAD_REQUEST)
 
         # ── Réduction fidélité ────────────────────────────────────────────
         # Le montant est TOUJOURS recalculé côté serveur : le client demande
@@ -711,7 +712,10 @@ def commandes_groupees(request):
     """
     POST /api/client/commandes/groupees/
     Body : { adresse_livraison, latitude, longitude, notes, mode_paiement,
-              utiliser_points, items: [{plat_id, quantite, complements}, …] }
+              utiliser_points, items: [{plat_id, quantite, complements,
+              emporter, livraison_prevue_le}, …] }
+    `livraison_prevue_le` (ISO 8601 avec fuseau, vide = dès que possible) :
+    heure programmée, à choisir parmi GET /api/client/creneaux/.
 
     Le panier peut mélanger des plats de plusieurs restaurants : UNE Commande
     est créée par restaurant (son propre frais de livraison, selon SON

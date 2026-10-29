@@ -31,6 +31,7 @@ def precharger_plats(plats, user=None):
     prefetch_related_objects(
         plats,
         'restaurant', 'categorie', 'photos', 'elements_inclus', 'moments',
+        'creneaux', 'restaurant__creneaux',
         Prefetch('groupes_complements', queryset=GroupeComplement.objects.prefetch_related('options')),
     )
 
@@ -67,8 +68,8 @@ def precharger_plats(plats, user=None):
 
 def precharger_restaurants(restos, user=None):
     """Même principe pour RestaurantProfileSerializer : nombre de plats,
-    d'abonnés, abonnement du client, plat du jour et paliers de livraison
-    en ~4 requêtes pour toute la liste (au lieu de 4 par restaurant)."""
+    d'abonnés, abonnement du client, plat du jour, paliers et créneaux de
+    livraison en ~4 requêtes pour toute la liste (au lieu de 4 par restaurant)."""
     from django.utils import timezone
     from .models import Abonnement, Plat
 
@@ -79,7 +80,7 @@ def precharger_restaurants(restos, user=None):
     ids = [r.pk for r in uniques]
     connecte = user is not None and getattr(user, 'is_authenticated', False)
 
-    prefetch_related_objects(uniques, 'paliers_livraison')
+    prefetch_related_objects(uniques, 'paliers_livraison', 'creneaux')
     nb_plats = dict(
         Plat.objects.filter(restaurant__in=ids, is_available=True, is_visible=True)
         .values('restaurant').annotate(n=Count('id')).values_list('restaurant', 'n')

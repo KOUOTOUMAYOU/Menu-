@@ -317,7 +317,7 @@ def creer_commande(request):
                 user=None, restaurant=restaurant, items=items,
                 adresse_livraison=adresse_livraison, latitude=latitude, longitude=longitude,
                 notes=str(data.get('notes') or '')[:1000], mode_paiement=mode_paiement,
-                emporter=emporter,
+                emporter=emporter, livraison_prevue_le=data.get('livraison_prevue_le'),
             )
             commande.partenaire = partenaire
             commande.reference_externe = reference_externe

@@ -59,7 +59,7 @@ class RestaurantExclu(Exception):
 
 
 def construire_commande(*, user, restaurant, items, adresse_livraison, latitude, longitude,
-                         notes, mode_paiement, emporter=False):
+                         notes, mode_paiement, emporter=False, livraison_prevue_le=None):
     """Crée une Commande pour UN restaurant à partir de ses items.
 
     `emporter=True` : commande à retirer sur place — aucun frais de livraison,
@@ -78,11 +78,16 @@ def construire_commande(*, user, restaurant, items, adresse_livraison, latitude,
     à appeler UNE FOIS la fidélité traitée, pour que la Transaction porte le
     montant définitif (celui que CamerPay facturera réellement).
 
+    `livraison_prevue_le` : heure de livraison (ou de retrait) choisie par le
+    client, telle que reçue de l'API ; vide = « dès que possible ». Validée
+    contre les créneaux du restaurant et des plats (core/creneaux.py).
+
     Lève RestaurantExclu (rien n'est resté en base) si le restaurant est
-    fermé, hors zone pour cette adresse, ou si aucun plat de `items` n'est
-    valide pour lui. Renvoie la Commande créée sinon.
+    fermé, hors créneau, hors zone pour cette adresse, ou si aucun plat de
+    `items` n'est valide pour lui. Renvoie la Commande créée sinon.
     """
     from .models import Commande, LigneCommande, Plat, Livraison
+    from . import creneaux
 
     if not restaurant.is_open:
         raise RestaurantExclu('ferme', f"{restaurant.nom} est actuellement fermé.")
@@ -97,6 +102,19 @@ def construire_commande(*, user, restaurant, items, adresse_livraison, latitude,
             'livraison_indisponible', f"{restaurant.nom} ne propose pas la livraison.",
         )
 
+    # Créneaux : vérifiés AVANT toute écriture, sur les plats commandables.
+    ids = [item.get('plat_id') for item in items if isinstance(item, dict)]
+    plats_commandes = Plat.objects.filter(
+        id__in=[i for i in ids if isinstance(i, int) or str(i).isdigit()],
+        restaurant=restaurant, is_available=True, is_visible=True,
+    ).prefetch_related('creneaux')
+    try:
+        heure_prevue = creneaux.verifier(
+            restaurant, plats_commandes, creneaux.lire_heure(livraison_prevue_le),
+        )
+    except creneaux.HeureInvalide as e:
+        raise RestaurantExclu(e.motif, e.message)
+
     with transaction.atomic():
         commande = Commande.objects.create(
             client=user,
@@ -108,6 +126,7 @@ def construire_commande(*, user, restaurant, items, adresse_livraison, latitude,
             notes=notes,
             statut='en_attente',
             delai_estime=restaurant.temps_livraison_moyen,
+            livraison_prevue_le=heure_prevue,
         )
 
         sous_total_client = 0
@@ -208,10 +227,13 @@ def grouper_items_par_restaurant(items):
 
     Le mode de retrait vient d'un booléen `emporter` par item (défaut False) :
     des plats livrés et des plats à emporter d'un même restaurant donnent DEUX
-    commandes distinctes.
+    commandes distinctes. De même pour l'heure programmée
+    (`livraison_prevue_le` par item, vide = dès que possible) : l'app pose la
+    même heure sur tous les plats d'un restaurant, deux heures différentes
+    donneraient deux commandes.
 
     `items` : liste de dicts avec au moins `plat_id`. Renvoie un dict
-    {(restaurant_id, emporter): [items…]}. Un plat introuvable est ignoré ici
+    {(restaurant_id, emporter, livraison_prevue_le): [items…]}. Un plat introuvable est ignoré ici
     (il sera de toute façon écarté par `construire_commande` si son groupe
     finit vide).
     """
@@ -225,7 +247,8 @@ def grouper_items_par_restaurant(items):
         rid = resto_par_plat.get(item.get('plat_id'))
         if rid is None:
             continue
-        cle = (rid, bool(item.get('emporter')))
+        heure = item.get('livraison_prevue_le') or None
+        cle = (rid, bool(item.get('emporter')), str(heure) if heure is not None else None)
         par_groupe.setdefault(cle, []).append(item)
     return par_groupe
 
@@ -261,7 +284,7 @@ def creer_commandes_groupees(*, user, items, adresse_livraison, latitude, longit
         return None, [], [], "Le panier est vide."
 
     from .models import RestaurantProfile
-    restaurant_ids = {rid for (rid, _emporter) in par_groupe}
+    restaurant_ids = {rid for (rid, _emporter, _heure) in par_groupe}
     restaurants = RestaurantProfile.objects.in_bulk(restaurant_ids)
     # Un seul paiement par panier, donc une seule devise : jamais de mélange
     # (ex. un restaurant de Douala en XAF et un d'Abidjan en XOF).
@@ -272,7 +295,7 @@ def creer_commandes_groupees(*, user, items, adresse_livraison, latitude, longit
     with transaction.atomic():
         commandes = []
         exclusions = []
-        for (restaurant_id, emporter), items_du_groupe in par_groupe.items():
+        for (restaurant_id, emporter, heure), items_du_groupe in par_groupe.items():
             restaurant = restaurants.get(restaurant_id)
             if restaurant is None:
                 continue
@@ -281,6 +304,7 @@ def creer_commandes_groupees(*, user, items, adresse_livraison, latitude, longit
                     user=user, restaurant=restaurant, items=items_du_groupe,
                     adresse_livraison=adresse_livraison, latitude=latitude, longitude=longitude,
                     notes=notes, mode_paiement=mode_paiement, emporter=emporter,
+                    livraison_prevue_le=heure,
                 )
                 commandes.append(commande)
             except RestaurantExclu as e:
@@ -296,7 +320,7 @@ def creer_commandes_groupees(*, user, items, adresse_livraison, latitude, longit
             # donc directement le détail, lisible tel quel.
             detail = ', '.join(f"{e['restaurant_nom']} ({e['message']})" for e in exclusions)
             erreur = (
-                f"Aucun restaurant ne peut être livré à cette adresse : {detail}."
+                f"Aucune commande n'a pu être passée : {detail}"
                 if detail else "Aucun restaurant ne peut être livré à cette adresse."
             )
             return None, [], exclusions, erreur

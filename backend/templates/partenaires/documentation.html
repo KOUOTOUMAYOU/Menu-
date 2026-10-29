@@ -511,6 +511,7 @@ echo count($restaurants) . " restaurants ouverts\n";</pre></div>
           <h3>Lister les restaurants <a class="anchor" href="#ep-restaurants">#</a></h3>
           <div class="endpoint-path"><span class="method get">GET</span><code>/api/partners/v1/restaurants</code><button class="copy-btn" data-copy="/api/partners/v1/restaurants">Copier</button></div>
           <p>Restaurants <strong>vérifiés et ouverts</strong> en ce moment, du plus récent au plus ancien. Utilisez <code>is_open</code>, <code>livraison_active</code> et <code>plats_a_emporter_actifs</code> pour savoir quel mode de commande proposer.</p>
+          <p><code>horaires</code> : créneaux de livraison (et de retrait) du restaurant. <code>toute_heure: true</code> si le restaurant n'en a pas fixé. Sinon <code>plages</code> liste <code>{"jour": 0, "debut": "12:00", "fin": "15:00"}</code> (<code>jour</code> 0 = lundi … 6 = dimanche, heure locale du restaurant ; <code>fin</code> &lt; <code>debut</code> : la plage finit le lendemain ; <code>debut</code> = <code>fin</code> : journée entière). <code>decalage_minutes</code> est le décalage UTC du restaurant, <code>livrable_maintenant</code> et <code>prochain_creneau</code> sont évalués à l'instant de la réponse.</p>
           <div class="scope"><span class="badge badge-gray">Tous les plans</span><span class="badge badge-gray no-dot">{{ debit_catalogue }}</span></div>
           <h4 class="label" style="margin-top:20px">Paramètres de requête</h4>
           <div class="params">
@@ -554,7 +555,14 @@ const enLivraison = restaurants.filter((r) =&gt; r.livraison_active);</pre></div
     "reservations_actives": false,
     "plats_a_emporter_actifs": true,
     "livraison_active": true,
-    "devise": "XAF"
+    "devise": "XAF",
+    "horaires": {
+      "toute_heure": true,
+      "plages": null,
+      "decalage_minutes": 60,
+      "livrable_maintenant": true,
+      "prochain_creneau": "2026-10-11T12:30:00+01:00"
+    }
   }
 ]</pre></div>
         </div>
@@ -604,6 +612,7 @@ foreach ($resto["plats"] as $plat) echo $plat["nom"] . " — " . $plat["prix_cli
           <h3>Lister les plats <a class="anchor" href="#ep-plats">#</a></h3>
           <div class="endpoint-path"><span class="method get">GET</span><code>/api/partners/v1/plats</code><button class="copy-btn" data-copy="/api/partners/v1/plats">Copier</button></div>
           <p>Plats disponibles des restaurants vérifiés, filtrables. <strong>Affichez <code>prix_client</code></strong> à vos utilisateurs : c'est le prix réellement facturé (le champ <code>prix</code> est la base restaurant).</p>
+          <p><code>horaires</code> (même format que pour <a href="#ep-restaurants">les restaurants</a>) est l'horaire <strong>effectif</strong> du plat : celui du restaurant, restreint par les créneaux propres du plat quand <code>horaires_propres</code> vaut <code>true</code>.</p>
           <div class="scope"><span class="badge badge-gray">Tous les plans</span><span class="badge badge-gray no-dot">{{ debit_catalogue }}</span></div>
           <h4 class="label" style="margin-top:20px">Paramètres de requête</h4>
           <div class="params">
@@ -673,7 +682,15 @@ $plats = menu_appel("GET", "/api/partners/v1/plats?" . $query);</pre></div>
     "nombre_commandes": 312,
     "nombre_likes": 87,
     "created_at": "2026-03-02T10:14:00+01:00",
-    "devise": "XAF"
+    "devise": "XAF",
+    "horaires_propres": false,
+    "horaires": {
+      "toute_heure": true,
+      "plages": null,
+      "decalage_minutes": 60,
+      "livrable_maintenant": true,
+      "prochain_creneau": "2026-10-11T12:30:00+01:00"
+    }
   }
 ]</pre></div>
         </div>
@@ -749,6 +766,7 @@ $plats = menu_appel("GET", "/api/partners/v1/plats?" . $query);</pre></div>
             <div class="param"><span class="param-name">latitude, longitude</span><span class="param-type">number</span><span class="param-req">requis si livraison</span><p>Position de livraison. La distance retenue est la distance à vol d'oiseau multipliée par un coefficient routier (approximation du trajet réel) ; elle détermine les frais selon les paliers du restaurant (<code>paliers_livraison</code>) et le refus <code>hors_zone</code> au-delà du dernier palier.</p></div>
             <div class="param"><span class="param-name">mode_paiement</span><span class="param-type">string</span><span class="param-opt">défaut "especes"</span><p>Seule valeur acceptée en v1 : <code>especes</code>.</p></div>
             <div class="param"><span class="param-name">notes</span><span class="param-type">string</span><span class="param-opt">optionnel</span><p>Consignes pour le restaurant (1 000 caractères max).</p></div>
+            <div class="param"><span class="param-name">livraison_prevue_le</span><span class="param-type">string ISO 8601</span><span class="param-opt">optionnel</span><p>Commande programmée : heure de livraison (ou de retrait) avec fuseau, ex. <code>"2026-10-12T12:30:00+01:00"</code>. Absente : dès que possible, refusée (<code>hors_creneau</code>) si le restaurant ne livre pas en ce moment. L'heure doit tomber dans les <code>horaires</code> de tous les plats, au moins <code>temps_livraison_moyen</code> minutes plus tard et au plus 7 jours plus tard.</p></div>
           </div>
           <h4 class="label">Réponses</h4>
           <div class="params">
@@ -1043,6 +1061,8 @@ http_response_code(204);</pre></div>
           <tr><td><code>livraison_indisponible</code></td><td><code>emporter: false</code> mais le restaurant ne livre pas</td><td>Proposer le retrait sur place</td></tr>
           <tr><td><code>emporter_indisponible</code></td><td><code>emporter: true</code> mais pas de vente à emporter</td><td>Proposer la livraison</td></tr>
           <tr><td><code>hors_zone</code></td><td>Adresse hors de la zone de livraison</td><td>Proposer le retrait ou un restaurant plus proche</td></tr>
+          <tr><td><code>hors_creneau</code></td><td>Le restaurant ne livre pas ces plats en ce moment (sans <code>livraison_prevue_le</code>) ou à l'heure demandée</td><td>Programmer la commande dans les <code>horaires</code></td></tr>
+          <tr><td><code>heure_invalide</code></td><td><code>livraison_prevue_le</code> illisible, sans fuseau, trop proche ou à plus de 7 jours</td><td>Corriger l'heure</td></tr>
           <tr><td><code>aucun_plat_valide</code></td><td>Aucun plat du panier n'est disponible chez ce restaurant</td><td>Rafraîchir le catalogue</td></tr>
           <tr><td><code>complement_invalide</code></td><td>Option inconnue, indisponible, deux options pour un groupe, groupe obligatoire vide, ou format invalide</td><td>Relire <code>groupes_complements</code></td></tr>
         </tbody>
@@ -1143,6 +1163,7 @@ http_response_code(204);</pre></div>
       <h2>Historique des versions <a class="anchor" href="#changelog">#</a></h2>
       <div class="table-wrap"><table class="tbl">
         <tbody>
+          <tr><td style="white-space:nowrap"><strong>v1.2</strong></td><td>Créneaux de livraison : <code>horaires</code> sur les restaurants et les plats, commandes programmées (<code>livraison_prevue_le</code>), motifs <code>hors_creneau</code> et <code>heure_invalide</code>.</td></tr>
           <tr><td style="white-space:nowrap"><strong>v1.1</strong></td><td>Choix du plan à la candidature (<code>plan_souhaite</code>), validation stricte des entrées (400 au lieu d'erreurs serveur), <code>emporter</code> accepte les booléens sous forme de chaîne, position obligatoire pour une livraison, console de test dans le portail.</td></tr>
           <tr><td style="white-space:nowrap"><strong>v1.0</strong></td><td>Catalogue, commandes en espèces, idempotence par <code>reference_externe</code>, webhooks signés, plans et quotas.</td></tr>
         </tbody>

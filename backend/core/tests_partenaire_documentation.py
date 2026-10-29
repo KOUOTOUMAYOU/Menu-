@@ -198,6 +198,8 @@ class DocumentationVeraceTestCase(TestCase):
     def test_motifs_documentes_identiques_au_code(self):
         source = (CORE / 'checkout_groupe.py').read_text()
         reels = set(re.findall(r"RestaurantExclu\(\s*'(\w+)'", source))
+        # Motifs des créneaux, relayés tels quels en RestaurantExclu par construire_commande
+        reels |= set(re.findall(r"HeureInvalide\(\s*'(\w+)'", (CORE / 'creneaux.py').read_text()))
         documentes = set(re.findall(r'<tr><td><code>(\w+)</code></td><td>', _article(self.doc, 'erreurs')))
         self.assertEqual(documentes, reels)
 

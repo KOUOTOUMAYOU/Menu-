@@ -6,6 +6,7 @@ from . import client_views
 from . import reservation_views
 from . import collecte_views
 from . import moments_views
+from . import creneaux_views
 from . import sync_views
 from .views import publication_views
 
@@ -33,6 +34,8 @@ urlpatterns = [
     path('client/compte/mot-de-passe', api_views.mot_de_passe_changer, name='api-client-mdp-changer'),
     path('client/restaurants/nearby', api_views.nearby_restaurants, name='api-client-nearby'),
     path('client/livraison/estimer', api_views.estimer_frais_livraison, name='api-client-livraison-estimer'),
+    # Créneaux de livraison : « dès que possible » ou heures programmables, par restaurant du panier
+    path('client/creneaux/', creneaux_views.heures_panier, name='api-client-creneaux'),
 
     # Client — checkout multi-restaurant (panier mélangeant plusieurs
     # restaurants). AVANT le routeur DRF ci-dessous : « groupees »/« groupes »
