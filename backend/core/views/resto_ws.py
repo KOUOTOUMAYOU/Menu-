@@ -158,10 +158,13 @@ def commandes(request):
         'commandes_jour': du_jour.count(),
         'revenus_jour': du_jour.aggregate(t=Sum('montant_restaurant'))['t'] or 0,
     }
+    liste = list(qs.select_related('restaurant').order_by('-created_at')[:60])
+    for c in liste:
+        c.programmee = creneaux.libelle_programme(c)
     return render(request, 'resto/commandes.html', {
         'resto': resto,
         'kpis': kpis,
-        'commandes': qs.order_by('-created_at')[:60],
+        'commandes': liste,
         'statut': statut,
         'livreurs': livreurs,
         'statut_tabs': statut_tabs,
@@ -241,6 +244,11 @@ def commande_action(request, pk):
         # une livraison est déjà en cours.
         if hasattr(commande, 'livraison'):
             messages.error(request, 'Cette commande a déjà un livreur assigné.')
+            return redirect('core:resto_commandes')
+        ouverture = creneaux.pool_ouvert_a_partir_de(commande)
+        if ouverture:
+            messages.error(request, f'Commande programmée : vous pourrez la confier aux livreurs '
+                                    f'à partir de {timezone.localtime(ouverture, creneaux.fuseau(resto)):%d/%m à %H:%M}.')
             return redirect('core:resto_commandes')
         commande.livraison_libre = True
         _notifier_pool_nouvelle_mission(commande)

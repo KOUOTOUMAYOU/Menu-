@@ -7,12 +7,13 @@ avancer les commandes d'un tap : accepter → en préparation → prête.
 """
 from datetime import timedelta
 
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from core import creneaux
 from core.models import AuditLog, Commande, LigneCommande
 from .resto_ws import resto_required
 
@@ -60,6 +61,7 @@ def _commande_json(request, c):
         'statut': c.statut,
         'cree_le': c.created_at.isoformat(),
         'emporter': c.emporter,
+        'programmee': creneaux.libelle_programme(c),
         'client': (client.first_name or client.username) if client else 'Client',
         'allergies': (client.allergies or '').strip() if client else '',
         'notes': (c.notes or '').strip(),
@@ -74,11 +76,12 @@ def cuisine_donnees(request):
     resto = request.resto
     lignes = LigneCommande.objects.select_related('plat').prefetch_related('choix')
     actives = (
-        resto.commandes.filter(
-            paiement_confirme=True, statut__in=STATUTS_CUISINE,
-            created_at__gte=timezone.now() - timedelta(hours=FENETRE_HEURES),
-        )
-        .select_related('client', 'livraison')
+        resto.commandes.filter(paiement_confirme=True, statut__in=STATUTS_CUISINE)
+        # Une commande programmée peut avoir été passée des jours plus tôt :
+        # c'est son heure prévue qui compte pour la fenêtre.
+        .filter(Q(created_at__gte=timezone.now() - timedelta(hours=FENETRE_HEURES))
+                | Q(livraison_prevue_le__gte=timezone.now() - timedelta(hours=FENETRE_HEURES)))
+        .select_related('client', 'livraison', 'restaurant')
         .prefetch_related(Prefetch('lignes', queryset=lignes))
         .order_by('created_at')
     )

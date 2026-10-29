@@ -19,6 +19,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
 from core.models import Livraison, AuditLog, Commande
+from core import creneaux
 from core.periodes import bornes_jour
 from core.delivery import (
     est_livreur_independant, prendre_commande_libre, PriseImpossible,
@@ -74,6 +75,7 @@ def dashboard(request):
                 paiement_confirme=True,
                 statut__in=STATUTS_LIBERABLES,
             )
+            .filter(creneaux.q_pool_ouvert())
             .select_related('restaurant', 'client')
             .order_by('created_at')
         )

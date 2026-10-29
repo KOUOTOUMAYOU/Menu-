@@ -250,3 +250,78 @@ class CheckoutCreneauxTest(TestCase):
         resto = self.api.get(f'/api/client/restaurants/{self.toujours.id}').json()
         self.assertTrue(resto['horaires']['toute_heure'])
         self.assertTrue(resto['horaires']['livrable_maintenant'])
+
+
+class CommandeProgrammeeRestaurantTest(TestCase):
+    """Côté restaurant et livreurs : badge, écran cuisine, pool libre."""
+
+    def setUp(self):
+        from django.test import Client
+        patron = User.objects.create_user(username='resto', password='x', role='restaurant')
+        self.resto = RestaurantProfile.objects.create(
+            user=patron, nom='Chez Test', ville='Douala', adresse='Akwa', is_verified=True, is_open=True,
+        )
+        self.client_final = User.objects.create_user(username='client', password='x', role='client')
+        self.livreur = User.objects.create_user(username='indep', password='x', role='livreur')
+        self.nav = Client()
+        self.nav.force_login(patron)
+
+    def _commande(self, prevue_dans=None, **kw):
+        from django.utils import timezone
+        prevue = timezone.now() + prevue_dans if prevue_dans is not None else None
+        return Commande.objects.create(
+            client=self.client_final, restaurant=self.resto, montant_total=5000,
+            paiement_confirme=True, livraison_prevue_le=prevue, **{'statut': 'prete', **kw},
+        )
+
+    def test_pool_attend_l_approche_de_l_heure(self):
+        from core.delivery import PriseImpossible, prendre_commande_libre
+        lointaine = self._commande(timedelta(hours=5), livraison_libre=True)
+        proche = self._commande(timedelta(minutes=45), livraison_libre=True)
+        with self.assertRaises(PriseImpossible):
+            prendre_commande_libre(lointaine.pk, self.livreur)
+        self.assertEqual(prendre_commande_libre(proche.pk, self.livreur).commande_id, proche.pk)
+
+    def test_liberer_trop_tot_refuse(self):
+        cmd = self._commande(timedelta(hours=5))
+        self.nav.post(f'/admin-panel/resto/commandes/{cmd.pk}/action/', {'action': 'liberer'})
+        cmd.refresh_from_db()
+        self.assertFalse(cmd.livraison_libre)
+
+    def test_badge_et_ecran_cuisine(self):
+        from django.urls import reverse
+        cmd = self._commande(timedelta(days=2), statut='acceptee')
+        Commande.objects.filter(pk=cmd.pk).update(created_at=cmd.created_at - timedelta(days=3))
+        page = self.nav.get(reverse('core:resto_commandes')).content.decode()
+        self.assertIn('Livraison programmée', page)
+        donnees = self.nav.get(reverse('core:resto_cuisine_donnees')).json()
+        self.assertEqual([c['id'] for c in donnees['commandes']], [cmd.pk])
+        self.assertIn('Livraison programmée', donnees['commandes'][0]['programmee'])
+
+
+class FormulaireCreneauxTest(TestCase):
+    def setUp(self):
+        from django.test import Client
+        patron = User.objects.create_user(username='resto', password='x', role='restaurant')
+        self.resto = RestaurantProfile.objects.create(user=patron, nom='R', ville='Douala', adresse='A')
+        self.nav = Client()
+        self.nav.force_login(patron)
+
+    def test_enregistrer_puis_revenir_a_toute_heure(self):
+        from django.urls import reverse
+        url = reverse('core:resto_profil')
+        self.nav.post(url, {'form': 'creneaux', 'creneaux_mode': 'horaires',
+                            'creneau_jour': ['0', '0'], 'creneau_debut': ['12:00', '19:00'],
+                            'creneau_fin': ['15:00', '22:00']})
+        self.assertEqual(self.resto.creneaux.count(), 2)
+        page = self.nav.get(url).content.decode()
+        self.assertIn('value="19:00"', page)
+        self.nav.post(url, {'form': 'creneaux', 'creneaux_mode': 'toute_heure'})
+        self.assertEqual(self.resto.creneaux.count(), 0)
+
+    def test_formulaire_invalide(self):
+        from django.urls import reverse
+        self.nav.post(reverse('core:resto_profil'), {'form': 'creneaux', 'creneaux_mode': 'horaires',
+                                                     'creneau_jour': ['0'], 'creneau_debut': ['12:00'],
+                                                     'creneau_fin': ['']})
+        self.assertEqual(self.resto.creneaux.count(), 0)

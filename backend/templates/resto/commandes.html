@@ -54,6 +54,7 @@
   .cm-tag { display: inline-flex; align-items: center; gap: 5px; font-size: .72rem; font-weight: 700; padding: 4px 9px; border-radius: 8px; }
   .cm-tag.livraison { background: var(--accent-blue-dim); color: var(--accent-blue); }
   .cm-tag.emporter { background: var(--accent-green-dim); color: var(--accent-green); }
+  .cm-tag.programmee { background: var(--accent-amber-dim, rgba(245,158,11,.14)); color: var(--accent-amber, #f59e0b); }
 
   .cm-etapes { display: flex; gap: 4px; padding: 0 18px 12px 20px; }
   .cm-etapes i { flex: 1; height: 4px; border-radius: 2px; background: var(--border); }
@@ -211,6 +212,7 @@
         <span class="badge badge-{{ c.statut }}">{{ c.get_statut_display }}</span>
         {% if c.emporter %}<span class="cm-tag emporter"><svg class="i"><use href="#c-bag"/></svg> À emporter</span>
         {% else %}<span class="cm-tag livraison"><svg class="i"><use href="#c-bike"/></svg> Livraison</span>{% endif %}
+        {% if c.programmee %}<span class="cm-tag programmee"><svg class="i"><use href="#c-clock"/></svg> {{ c.programmee }}</span>{% endif %}
       </div>
     </div>
 

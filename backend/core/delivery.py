@@ -128,6 +128,7 @@ def prendre_commande_libre(commande_id, livreur):
     Renvoie la Livraison créée.
     """
     from .models import Commande, Livraison
+    from . import creneaux
 
     if not est_livreur_independant(livreur):
         raise PriseImpossible("Réservé aux livreurs indépendants actifs.")
@@ -141,6 +142,7 @@ def prendre_commande_libre(commande_id, livreur):
                 paiement_confirme=True,
                 statut__in=STATUTS_LIBERABLES,
             )
+            .filter(creneaux.q_pool_ouvert())
             .first()
         )
         if commande is None:

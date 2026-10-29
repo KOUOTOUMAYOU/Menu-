@@ -350,3 +350,33 @@ def contexte_formulaire(cible):
             for i, nom in enumerate(NOMS_JOURS)
         ],
     }
+
+
+def libelle_programme(commande):
+    """« Programmée pour aujourd'hui à 12:30 » (heure du restaurant), ou ''
+    pour une commande « dès que possible »."""
+    if not commande.livraison_prevue_le or not commande.restaurant:
+        return ''
+    quoi = 'Retrait' if commande.emporter else 'Livraison'
+    return f"{quoi} programmée {_libelle(commande.restaurant, commande.livraison_prevue_le)}"
+
+
+# ── Pool des livreurs indépendants ──────────────────────────
+# Une commande programmée n'est offerte aux livreurs qu'à l'approche de son
+# heure : avant, un livreur la prendrait des heures (ou des jours) trop tôt.
+APPROCHE_POOL_MINUTES = 60
+
+
+def q_pool_ouvert(maintenant=None):
+    """Filtre Commande : « dès que possible », ou heure prévue assez proche."""
+    from django.db.models import Q
+    limite = (maintenant or timezone.now()) + timedelta(minutes=APPROCHE_POOL_MINUTES)
+    return Q(livraison_prevue_le__isnull=True) | Q(livraison_prevue_le__lte=limite)
+
+
+def pool_ouvert_a_partir_de(commande):
+    """Instant à partir duquel la commande peut aller au pool (None = déjà)."""
+    if not commande.livraison_prevue_le:
+        return None
+    ouverture = commande.livraison_prevue_le - timedelta(minutes=APPROCHE_POOL_MINUTES)
+    return ouverture if ouverture > timezone.now() else None

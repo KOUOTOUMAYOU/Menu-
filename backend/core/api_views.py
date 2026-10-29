@@ -43,7 +43,7 @@ from .checkout_groupe import (
 from .paiements import routeur as routeur_paiement, traitement as traitement_paiement
 from .paiements.base import NotificationVersement, WebhookInvalide
 from .paiements.registre import adaptateur as adaptateur_paiement
-from . import fidelite
+from . import creneaux, fidelite
 from .prechargement_plats import precharger_commandes
 from .compte import supprimer_compte_client, SuppressionImpossible
 
@@ -950,7 +950,7 @@ class LivreurMissionViewSet(viewsets.ViewSet):
             livraison__isnull=True,
             paiement_confirme=True,
             statut__in=STATUTS_LIBERABLES,
-        ).select_related('restaurant').prefetch_related('lignes').order_by('created_at')
+        ).filter(creneaux.q_pool_ouvert()).select_related('restaurant').prefetch_related('lignes').order_by('created_at')
         return Response(MissionPoolSerializer(commandes, many=True).data)
 
     @action(detail=False, methods=['get'], url_path='mes_courses')

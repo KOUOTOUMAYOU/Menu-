@@ -128,6 +128,7 @@
          text-transform: uppercase; letter-spacing: .4px; }
   .tag.livraison { background: rgba(75,157,255,.13); color: var(--blue); }
   .tag.emporter { background: rgba(34,193,114,.13); color: var(--green); }
+  .tag.programmee { background: rgba(245,158,11,.15); color: var(--amber); }
   .client { margin-top: 5px; font-size: .86rem; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chrono { display: inline-flex; align-items: center; gap: 6px; font-size: 1.15rem; font-weight: 900; padding: 6px 10px; border-radius: 10px;
             background: var(--soft); color: var(--text); transition: background .4s, color .4s; white-space: nowrap; }
@@ -436,6 +437,7 @@
       + '<span class="num">#' + c.id + '</span>'
       + '<div class="meta"><div class="meta-ligne">'
       + (c.emporter ? '<span class="tag emporter">' + ico('bag') + ' À emporter</span>' : '<span class="tag livraison">' + ico('bike') + ' Livraison</span>')
+      + (c.programmee ? '<span class="tag programmee">' + ico('clock') + ' ' + esc(c.programmee) + '</span>' : '')
       + '</div><div class="client">' + esc(c.client) + '</div></div>'
       + '<span class="chrono num-tab">' + ico('clock') + '<span>00:00</span></span>'
       + '</div>';
